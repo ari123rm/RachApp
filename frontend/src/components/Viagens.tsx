@@ -20,6 +20,7 @@ import {
   Clock,
   ThumbsUp,
   ThumbsDown,
+  Plus,
 } from 'lucide-react';
 import type { Corrida, Amigo } from '../types';
 import { dbService } from '../services/database';
@@ -42,6 +43,7 @@ interface ViagensProps {
   dataVersion?: number;
   filtroExterno?: FiltroRachaStatus;
   onFiltroExternoChange?: (f: FiltroRachaStatus) => void;
+  onOpenAddRide?: (defaults?: { tag?: string; titulo?: string }) => void;
 }
 
 export function Viagens({
@@ -49,6 +51,7 @@ export function Viagens({
   dataVersion,
   filtroExterno,
   onFiltroExternoChange,
+  onOpenAddRide,
 }: ViagensProps) {
   const [corridas, setCorridas] = useState<Corrida[]>([]);
   const [amigos, setAmigos] = useState<Amigo[]>([]);
@@ -916,7 +919,7 @@ export function Viagens({
                 ? 'Tente ajustar ou limpar os filtros aplicados.'
                 : 'Você ainda não cadastrou nenhum racha.'}
             </p>
-            {temAlgumFiltroAtivo && (
+            {temAlgumFiltroAtivo ? (
               <button
                 type="button"
                 onClick={limparFiltros}
@@ -925,6 +928,17 @@ export function Viagens({
                 <RotateCcw size={14} strokeWidth={2} />
                 <span>Limpar todos os filtros</span>
               </button>
+            ) : (
+              onOpenAddRide && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAddRide()}
+                  className="bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white px-5 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+                >
+                  <Plus size={15} strokeWidth={2.5} />
+                  <span>Criar primeiro racha</span>
+                </button>
+              )
             )}
           </div>
         ) : (

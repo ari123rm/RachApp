@@ -53,6 +53,11 @@ function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [amigosSubTab, setAmigosSubTab] = useState<'amigos' | 'grupos'>('amigos');
   const [isRideModalOpen, setIsRideModalOpen] = useState(false);
+  const [rideModalDefaults, setRideModalDefaults] = useState<{
+    tag?: string;
+    titulo?: string;
+    groupId?: string;
+  } | null>(null);
   const [isFriendModalOpen, setIsFriendModalOpen] = useState(false);
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [incomingSharedReceipt, setIncomingSharedReceipt] = useState<string | null>(null);
@@ -345,6 +350,16 @@ function App() {
     };
   }, []);
 
+  const handleOpenAddRide = (defaults?: { tag?: string; titulo?: string; groupId?: string }) => {
+    setRideModalDefaults(defaults || null);
+    setIsRideModalOpen(true);
+  };
+
+  const handleCloseAddRide = () => {
+    setIsRideModalOpen(false);
+    setRideModalDefaults(null);
+  };
+
   const handleFabClick = () => {
     if (activeTab === 'amigos') {
       if (amigosSubTab === 'grupos') {
@@ -353,7 +368,7 @@ function App() {
         setIsFriendModalOpen(true);
       }
     } else {
-      setIsRideModalOpen(true);
+      handleOpenAddRide();
     }
   };
 
@@ -385,13 +400,47 @@ function App() {
       }
     };
     const onOpenNotif = () => setIsNotificationModalOpen(true);
+    const onOpenAddRideEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ tag?: string; titulo?: string; groupId?: string }>)
+        .detail;
+      handleOpenAddRide(detail);
+    };
     window.addEventListener('rachapp:navigate-tab', onNavigateTab);
     window.addEventListener('rachapp:open-notifications', onOpenNotif);
+    window.addEventListener('rachapp:open-add-ride', onOpenAddRideEvent);
     return () => {
       window.removeEventListener('rachapp:navigate-tab', onNavigateTab);
       window.removeEventListener('rachapp:open-notifications', onOpenNotif);
+      window.removeEventListener('rachapp:open-add-ride', onOpenAddRideEvent);
     };
   }, []);
+
+  // Atalho de teclado (tecla N) para abrir Novo Racha rapidamente no desktop (Heurística #7)
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.toLowerCase() !== 'n') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const hasOpenModal = document.querySelector(
+        '.fixed.z-50, .fixed.z-\\[60\\], .fixed.z-\\[70\\], .fixed.z-\\[75\\], .fixed.z-\\[80\\], .fixed.z-\\[90\\]'
+      );
+      if (hasOpenModal) return;
+      e.preventDefault();
+      handleOpenAddRide();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isAuthenticated]);
 
   const PULL_THRESHOLD = 52;
 
@@ -797,6 +846,7 @@ function App() {
                 onOpenNotifications={() => setIsNotificationModalOpen(true)}
                 onNavigateToRachas={handleNavigateToRachas}
                 onNavigateToProfile={() => handleNavTabSelect('perfil')}
+                onOpenAddRide={handleOpenAddRide}
               />
             </div>
           </div>
@@ -819,6 +869,7 @@ function App() {
                 onDataChange={refreshData}
                 filtroExterno={filtroRachasExterno}
                 onFiltroExternoChange={setFiltroRachasExterno}
+                onOpenAddRide={handleOpenAddRide}
               />
             </div>
           </div>
@@ -856,7 +907,7 @@ function App() {
               ref={(el) => {
                 tabScrollRefs.current.perfil = el;
               }}
-              className="w-full h-full overflow-y-auto px-4 sm:px-6 pb-[calc(6rem+max(env(safe-area-inset-bottom,0px),12px))] max-w-lg md:max-w-xl lg:max-w-2xl mx-auto scrollbar-hide touch-pan-y overscroll-y-contain"
+              className="w-full h-full overflow-y-auto px-4 sm:px-6 pb-[calc(7.5rem+max(env(safe-area-inset-bottom,0px),12px))] max-w-lg md:max-w-xl lg:max-w-2xl mx-auto scrollbar-hide touch-pan-y overscroll-y-contain"
             >
               <Perfil
                 dataVersion={dataVersion}
@@ -875,38 +926,36 @@ function App() {
         </div>
       </main>
 
-      <BottomNav activeTab={activeTab} setActiveTab={handleNavTabSelect} />
+      <BottomNav
+        activeTab={activeTab}
+        setActiveTab={handleNavTabSelect}
+        onAddRide={() => handleOpenAddRide()}
+      />
 
-      {(activeTab === 'home' || activeTab === 'viagens' || activeTab === 'amigos') && (
+      {/* FAB contextual apenas na aba Contatos (Adicionar Amigo / Novo Grupo); Novo Racha agora fica centralizado na BottomNav em todas as telas */}
+      {activeTab === 'amigos' && (
         <button
           onClick={handleFabClick}
-          title={
-            activeTab === 'amigos'
-              ? amigosSubTab === 'grupos'
-                ? 'Novo Grupo'
-                : 'Adicionar Amigo'
-              : 'Novo Racha'
-          }
+          title={amigosSubTab === 'grupos' ? 'Novo Grupo' : 'Adicionar Amigo'}
           className="fixed bottom-[calc(4rem+max(env(safe-area-inset-bottom,0px),12px)+0.875rem)] right-4 sm:right-6 md:right-[max(1.5rem,calc(50%-22rem))] w-14 h-14 bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white rounded-full flex items-center justify-center shadow-lg transition-all active:scale-95 z-40"
         >
-          {activeTab === 'amigos' ? (
-            amigosSubTab === 'grupos' ? (
-              <div className="relative flex items-center justify-center">
-                <Users size={22} strokeWidth={2} className="text-white" />
-                <Plus size={14} strokeWidth={2.5} className="text-white -ml-1 -mt-3" />
-              </div>
-            ) : (
-              <UserPlus size={24} strokeWidth={2} className="text-white" />
-            )
+          {amigosSubTab === 'grupos' ? (
+            <div className="relative flex items-center justify-center">
+              <Users size={22} strokeWidth={2} className="text-white" />
+              <Plus size={14} strokeWidth={2.5} className="text-white -ml-1 -mt-3" />
+            </div>
           ) : (
-            <Plus size={28} strokeWidth={2} className="text-white" />
+            <UserPlus size={24} strokeWidth={2} className="text-white" />
           )}
         </button>
       )}
 
       <AddRideModal
         isOpen={isRideModalOpen}
-        onClose={() => setIsRideModalOpen(false)}
+        defaultTag={rideModalDefaults?.tag}
+        defaultTitle={rideModalDefaults?.titulo}
+        defaultGroupId={rideModalDefaults?.groupId}
+        onClose={handleCloseAddRide}
         onSuccess={refreshData}
       />
       <AddFriendModal
