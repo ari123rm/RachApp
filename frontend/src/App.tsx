@@ -255,7 +255,7 @@ function App() {
       if (!document.hidden) {
         dbService.sync.now().catch(() => {});
       }
-    }, 25000);
+    }, 45000);
 
     return () => {
       unsubNotif();
@@ -329,11 +329,12 @@ function App() {
       isTouchSwipingRef.current = false;
       return;
     }
+    trackRef.current.style.willChange = 'transform';
     trackRef.current.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
     trackRef.current.style.transform = `translate3d(-${tabIndex * 100}%, 0, 0)`;
   }, [tabIndex]);
 
-  // Limpa o estilo de transição ao concluir para que a trilha volte a ser estática e não bloqueie cliques subsequentes
+  // Limpa o estilo de transição e willChange ao concluir para aliviar GPU/VRAM e não bloquear cliques
   useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
@@ -341,6 +342,7 @@ function App() {
     const handleTransitionEnd = (e: TransitionEvent) => {
       if (e.target === track && e.propertyName === 'transform') {
         track.style.transition = 'none';
+        track.style.willChange = 'auto';
       }
     };
 
@@ -535,6 +537,7 @@ function App() {
 
             drag.direction = 'horizontal';
             if (trackRef.current) {
+              trackRef.current.style.willChange = 'transform';
               trackRef.current.style.transition = 'none';
             }
           } else {
@@ -554,6 +557,7 @@ function App() {
 
           drag.direction = 'horizontal';
           if (trackRef.current) {
+            trackRef.current.style.willChange = 'transform';
             trackRef.current.style.transition = 'none';
           }
         }
@@ -585,6 +589,7 @@ function App() {
           drag.lastX = touch.clientX;
           drag.lastTime = performance.now();
           if (trackRef.current) {
+            trackRef.current.style.willChange = 'transform';
             trackRef.current.style.transition = 'none';
           }
         }
@@ -819,7 +824,7 @@ function App() {
       >
         <div
           ref={trackRef}
-          className="flex h-full w-full will-change-transform"
+          className="flex h-full w-full"
           style={{
             transform: `translate3d(-${tabIndex * 100}%, 0, 0)`,
             backfaceVisibility: 'hidden',
@@ -846,7 +851,7 @@ function App() {
                 onOpenNotifications={() => setIsNotificationModalOpen(true)}
                 onNavigateToRachas={handleNavigateToRachas}
                 onNavigateToProfile={() => handleNavTabSelect('perfil')}
-                onOpenAddRide={handleOpenAddRide}
+                isActive={activeTab === 'home'}
               />
             </div>
           </div>
@@ -870,6 +875,7 @@ function App() {
                 filtroExterno={filtroRachasExterno}
                 onFiltroExternoChange={setFiltroRachasExterno}
                 onOpenAddRide={handleOpenAddRide}
+                isActive={activeTab === 'viagens'}
               />
             </div>
           </div>
@@ -892,6 +898,7 @@ function App() {
                 onDataChange={refreshData}
                 subTab={amigosSubTab}
                 onSubTabChange={setAmigosSubTab}
+                isActive={activeTab === 'amigos'}
               />
             </div>
           </div>

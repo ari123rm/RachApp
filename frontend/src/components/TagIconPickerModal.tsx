@@ -72,7 +72,7 @@ function TagIconPickerContent({
 
   return createPortal(
     <div
-      className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+      className="fixed inset-0 bg-slate-950/60 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
       onClick={onClose}
     >
       <div

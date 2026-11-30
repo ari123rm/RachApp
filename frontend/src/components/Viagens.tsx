@@ -44,6 +44,7 @@ interface ViagensProps {
   filtroExterno?: FiltroRachaStatus;
   onFiltroExternoChange?: (f: FiltroRachaStatus) => void;
   onOpenAddRide?: (defaults?: { tag?: string; titulo?: string }) => void;
+  isActive?: boolean;
 }
 
 export function Viagens({
@@ -52,6 +53,7 @@ export function Viagens({
   filtroExterno,
   onFiltroExternoChange,
   onOpenAddRide,
+  isActive = true,
 }: ViagensProps) {
   const [corridas, setCorridas] = useState<Corrida[]>([]);
   const [amigos, setAmigos] = useState<Amigo[]>([]);
@@ -158,13 +160,17 @@ export function Viagens({
   const [itensVisiveis, setItensVisiveis] = useState(8);
 
   const isFirstLoadRef = useRef(true);
+  const hasLoadedOnceRef = useRef(false);
+  const needsRefreshRef = useRef(false);
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
 
   const carregarDados = async (showLoading = isFirstLoadRef.current) => {
     if (showLoading) setIsLoading(true);
     try {
       const [listaCorridas, listaAmigos, sessionUser] = await Promise.all([
         dbService.corridas.getAll(),
-        dbService.amigos.getAll(),
+        dbService.amigos.getBasicList(),
         dbService.auth.getSessionUser(),
       ]);
       setCorridas(listaCorridas);
@@ -175,27 +181,26 @@ export function Viagens({
     } finally {
       setIsLoading(false);
       isFirstLoadRef.current = false;
+      hasLoadedOnceRef.current = true;
+      needsRefreshRef.current = false;
     }
   };
 
   useEffect(() => {
-    carregarDados(true);
-    let isInitialSync = true;
-    const unsub = dbService.sync.subscribe((st) => {
-      if (isInitialSync) {
-        isInitialSync = false;
-        return;
-      }
-      if (st.state === 'synced') {
-        carregarDados(false);
-      }
-    });
-    return () => unsub();
-  }, []);
+    if (isActive && !hasLoadedOnceRef.current) {
+      carregarDados(true);
+    } else if (isActive && needsRefreshRef.current) {
+      carregarDados(false);
+    }
+  }, [isActive]);
 
   useEffect(() => {
     if (dataVersion !== undefined && dataVersion > 0) {
-      carregarDados(false);
+      if (isActiveRef.current && hasLoadedOnceRef.current) {
+        carregarDados(false);
+      } else if (hasLoadedOnceRef.current) {
+        needsRefreshRef.current = true;
+      }
     }
   }, [dataVersion]);
 

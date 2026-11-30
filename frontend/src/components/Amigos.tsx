@@ -37,11 +37,13 @@ export function Amigos({
   dataVersion,
   subTab: externalSubTab,
   onSubTabChange,
+  isActive = true,
 }: {
   onDataChange?: () => void;
   dataVersion?: number;
   subTab?: 'amigos' | 'grupos';
   onSubTabChange?: (tab: 'amigos' | 'grupos') => void;
+  isActive?: boolean;
 }) {
   const [internalSubTab, setInternalSubTab] = useState<'amigos' | 'grupos'>('amigos');
   const subTab = externalSubTab ?? internalSubTab;
@@ -82,6 +84,10 @@ export function Amigos({
   const [grupoSelecionadoId, setGrupoSelecionadoId] = useState<string | null>(null);
 
   const isFirstLoadRef = useRef(true);
+  const hasLoadedOnceRef = useRef(false);
+  const needsRefreshRef = useRef(false);
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
 
   const carregarDados = async (showLoading = isFirstLoadRef.current) => {
     if (showLoading) {
@@ -148,27 +154,26 @@ export function Amigos({
     } finally {
       setIsLoading(false);
       isFirstLoadRef.current = false;
+      hasLoadedOnceRef.current = true;
+      needsRefreshRef.current = false;
     }
   };
 
   useEffect(() => {
-    carregarDados(true);
-    let isInitialSync = true;
-    const unsub = dbService.sync.subscribe((st) => {
-      if (isInitialSync) {
-        isInitialSync = false;
-        return;
-      }
-      if (st.state === 'synced') {
-        carregarDados(false);
-      }
-    });
-    return () => unsub();
-  }, []);
+    if (isActive && !hasLoadedOnceRef.current) {
+      carregarDados(true);
+    } else if (isActive && needsRefreshRef.current) {
+      carregarDados(false);
+    }
+  }, [isActive]);
 
   useEffect(() => {
     if (dataVersion !== undefined && dataVersion > 0) {
-      carregarDados(false);
+      if (isActiveRef.current && hasLoadedOnceRef.current) {
+        carregarDados(false);
+      } else if (hasLoadedOnceRef.current) {
+        needsRefreshRef.current = true;
+      }
     }
   }, [dataVersion]);
 

@@ -10,7 +10,6 @@ import {
   Calendar,
   ChevronDown,
   CheckCircle2,
-  Plus,
 } from 'lucide-react';
 import type { AppReleaseInfo } from '../services/updateService';
 import { dbService } from '../services/database';
@@ -19,7 +18,6 @@ import { GroupDetailsModal } from './GroupDetailsModal';
 import { TopBar } from './TopBar';
 import moneyConverter from '../utils/moneyConverter';
 import { getAvatarColor, getGroupAvatarColor } from '../utils/avatarColor';
-import { getCustomTags, getIconByKey, type CustomTagItem } from '../utils/ridePresets';
 
 function formatarMesAno(ym: string, ymAtual?: string): string {
   if (ym === 'all') return 'Todos os meses';
@@ -42,7 +40,7 @@ export function Home({
   onOpenNotifications,
   onNavigateToRachas,
   onNavigateToProfile,
-  onOpenAddRide,
+  isActive = true,
 }: {
   onDataChange?: () => void;
   dataVersion?: number;
@@ -51,7 +49,7 @@ export function Home({
   onOpenNotifications?: () => void;
   onNavigateToRachas?: (filtro: 'tudo' | 'a_pagar' | 'a_receber' | 'quitados') => void;
   onNavigateToProfile?: () => void;
-  onOpenAddRide?: (defaults?: { tag?: string; titulo?: string }) => void;
+  isActive?: boolean;
 }) {
   const dataAtual = new Date();
   const ymAtual = `${dataAtual.getFullYear()}-${String(dataAtual.getMonth() + 1).padStart(2, '0')}`;
@@ -61,7 +59,6 @@ export function Home({
   periodoRef.current = periodoSelecionado;
 
   const [mesesDisponiveis, setMesesDisponiveis] = useState<string[]>([ymAtual]);
-  const [quickTags, setQuickTags] = useState<CustomTagItem[]>(() => getCustomTags());
   const [dashboard, setDashboard] = useState({
     totalAReceber: 0,
     totalAPagar: 0,
@@ -70,24 +67,22 @@ export function Home({
   });
   const [isLoading, setIsLoading] = useState(true);
   const isFirstLoadRef = useRef(true);
+  const needsRefreshRef = useRef(false);
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
 
   const [amigoSelecionado, setAmigoSelecionado] = useState<any>(null);
   const [grupoSelecionadoId, setGrupoSelecionadoId] = useState<string | null>(null);
   const [nomeUsuario, setNomeUsuario] = useState('Usuário');
 
-  useEffect(() => {
-    const syncTags = () => setQuickTags(getCustomTags());
-    window.addEventListener('rachappRidePresetsUpdated', syncTags);
-    return () => window.removeEventListener('rachappRidePresetsUpdated', syncTags);
-  }, []);
-
   const carregarDashboard = async (periodo = periodoRef.current, showSpinner = false) => {
     if (showSpinner) setIsLoading(true);
     try {
-      const config = await dbService.settings.get();
+      const [config, dados] = await Promise.all([
+        dbService.settings.get(),
+        dbService.dashboard.get(periodo),
+      ]);
       setNomeUsuario(config.nome || config.name || 'Usuário');
-
-      const dados = await dbService.dashboard.get(periodo);
       if (Array.isArray((dados as any).mesesDisponiveis) && (dados as any).mesesDisponiveis.length > 0) {
         setMesesDisponiveis((dados as any).mesesDisponiveis);
       }
@@ -102,6 +97,7 @@ export function Home({
     } finally {
       setIsLoading(false);
       isFirstLoadRef.current = false;
+      needsRefreshRef.current = false;
     }
   };
 
@@ -110,28 +106,20 @@ export function Home({
   }, [periodoSelecionado]);
 
   useEffect(() => {
-    let isSubscribed = true;
-    let isInitialSyncEvent = true;
-    const unsub = dbService.sync.subscribe((st) => {
-      if (isInitialSyncEvent) {
-        isInitialSyncEvent = false;
-        return;
-      }
-      if (isSubscribed && st.state === 'synced') {
-        carregarDashboard(periodoRef.current, false);
-      }
-    });
-    return () => {
-      isSubscribed = false;
-      unsub();
-    };
-  }, []);
-
-  useEffect(() => {
     if (dataVersion !== undefined && dataVersion > 0) {
-      carregarDashboard(periodoRef.current, false);
+      if (isActiveRef.current) {
+        carregarDashboard(periodoRef.current, false);
+      } else {
+        needsRefreshRef.current = true;
+      }
     }
   }, [dataVersion]);
+
+  useEffect(() => {
+    if (isActive && needsRefreshRef.current) {
+      carregarDashboard(periodoRef.current, false);
+    }
+  }, [isActive]);
 
   const handleExcluirAmigo = async (id: string) => {
     if (!window.confirm('Tem certeza que deseja excluir este amigo?')) return;
@@ -328,46 +316,6 @@ export function Home({
           </div>
         </div>
       </div>
-
-      {/* Atalho Rápido: Novo Racha + Categorias em 1 toque */}
-      {onOpenAddRide && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between px-0.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-              Rachar agora
-            </span>
-          </div>
-          <div
-            data-horizontal-scroll="true"
-            className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide"
-          >
-            <button
-              id="home-quick-add-ride"
-              type="button"
-              onClick={() => onOpenAddRide()}
-              className="h-10 px-4 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm shrink-0 transition-all active:scale-95 cursor-pointer"
-            >
-              <Plus size={16} strokeWidth={2.5} />
-              <span>Novo Racha</span>
-            </button>
-
-            {quickTags.slice(0, 6).map((tagItem) => {
-              const TagIcon = getIconByKey(tagItem.iconKey);
-              return (
-                <button
-                  key={tagItem.id}
-                  type="button"
-                  onClick={() => onOpenAddRide({ tag: tagItem.name })}
-                  className="h-10 px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-[var(--primary)]/50 text-[var(--text-primary)] text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs shrink-0 transition-all active:scale-95 cursor-pointer"
-                >
-                  <TagIcon size={14} strokeWidth={2} className="text-[var(--primary)] shrink-0" />
-                  <span className="whitespace-nowrap">{tagItem.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
       {/* Seção Pendências com Amigos */}
       <div>

@@ -13,6 +13,44 @@ interface TopBarProps {
   onNavigateToProfile?: () => void;
 }
 
+interface HeaderSnapshot {
+  userName: string;
+  avatarUrl: string | null;
+  unreadNotifCount: number;
+}
+
+let cachedHeaderSnapshot: HeaderSnapshot | null = null;
+let cachedHeaderTimestamp = 0;
+let inflightHeaderPromise: Promise<HeaderSnapshot> | null = null;
+
+function loadSharedHeaderSnapshot(force = false): Promise<HeaderSnapshot> {
+  const now = Date.now();
+  if (!force && cachedHeaderSnapshot && now - cachedHeaderTimestamp < 400) {
+    return Promise.resolve(cachedHeaderSnapshot);
+  }
+  if (inflightHeaderPromise) {
+    return inflightHeaderPromise;
+  }
+  inflightHeaderPromise = Promise.all([
+    dbService.auth.getSessionUser().catch(() => null),
+    dbService.notifications.getUnreadCount().catch(() => 0),
+  ])
+    .then(([u, count]) => {
+      const snap: HeaderSnapshot = {
+        userName: u?.name || cachedHeaderSnapshot?.userName || 'U',
+        avatarUrl: u ? u.avatar_url || null : cachedHeaderSnapshot?.avatarUrl || null,
+        unreadNotifCount: Number(count || 0),
+      };
+      cachedHeaderSnapshot = snap;
+      cachedHeaderTimestamp = Date.now();
+      return snap;
+    })
+    .finally(() => {
+      inflightHeaderPromise = null;
+    });
+  return inflightHeaderPromise;
+}
+
 export function TopBar({
   title,
   subtitle,
@@ -24,44 +62,44 @@ export function TopBar({
 }: TopBarProps) {
   const headerRef = useRef<HTMLElement | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
-  const [userName, setUserName] = useState('U');
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [userName, setUserName] = useState(() => cachedHeaderSnapshot?.userName || 'U');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(
+    () => cachedHeaderSnapshot?.avatarUrl || null
+  );
+  const [unreadNotifCount, setUnreadNotifCount] = useState(
+    () => cachedHeaderSnapshot?.unreadNotifCount || 0
+  );
 
   useEffect(() => {
     if (!showProfileButton && !showNotificationButton) return;
     let mounted = true;
 
-    const loadHeaderData = () => {
+    const applySnapshot = (snap: HeaderSnapshot) => {
+      if (!mounted) return;
       if (showProfileButton) {
-        dbService.auth
-          .getSessionUser()
-          .then((u) => {
-            if (!mounted || !u) return;
-            setUserName(u.name || 'U');
-            setAvatarUrl(u.avatar_url || null);
-          })
-          .catch(() => {});
+        setUserName((prev) => (prev !== snap.userName ? snap.userName : prev));
+        setAvatarUrl((prev) => (prev !== snap.avatarUrl ? snap.avatarUrl : prev));
       }
-
       if (showNotificationButton) {
-        dbService.notifications
-          .getUnreadCount()
-          .then((count) => {
-            if (mounted) setUnreadNotifCount(count);
-          })
-          .catch(() => {});
+        setUnreadNotifCount((prev) =>
+          prev !== snap.unreadNotifCount ? snap.unreadNotifCount : prev
+        );
       }
     };
 
-    loadHeaderData();
+    loadSharedHeaderSnapshot(false).then(applySnapshot).catch(() => {});
+
+    let lastSeenSync: string | null = null;
     const unsub = dbService.sync.subscribe((st) => {
-      if (st.state === 'synced' || st.state === 'pending') {
-        loadHeaderData();
+      if (st.state === 'synced' && st.lastSyncedAt && st.lastSyncedAt !== lastSeenSync) {
+        lastSeenSync = st.lastSyncedAt;
+        loadSharedHeaderSnapshot(false).then(applySnapshot).catch(() => {});
       }
     });
 
-    const onNotifUpdated = () => loadHeaderData();
+    const onNotifUpdated = () => {
+      loadSharedHeaderSnapshot(true).then(applySnapshot).catch(() => {});
+    };
     window.addEventListener('rachapp:notifications-updated', onNotifUpdated);
 
     return () => {
@@ -119,7 +157,7 @@ export function TopBar({
   return (
     <header
       ref={headerRef}
-      className={`sticky top-0 z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-[max(2rem,calc(env(safe-area-inset-top,0px)+0.65rem))] pb-3 bg-[var(--bg-app)]/92 backdrop-blur-md transition-colors duration-150 border-b ${
+      className={`sticky top-0 z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-[max(2rem,calc(env(safe-area-inset-top,0px)+0.65rem))] pb-3 bg-[var(--bg-app)] transition-colors duration-150 border-b ${
         isScrolled
           ? 'border-[var(--border-color)] shadow-[var(--shadow-sm)]'
           : 'border-transparent'

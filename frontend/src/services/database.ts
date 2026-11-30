@@ -968,7 +968,18 @@ export const dbService = {
     now: () => syncWithBackend(true),
     subscribe: (listener: (status: SyncStatus) => void) => {
       syncListeners.push(listener);
-      notifySyncListeners();
+      queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM sync_queue')
+        .then((row) => {
+          if (!syncListeners.includes(listener)) return;
+          const pendingCount = Number(row?.cnt || 0);
+          const state: SyncStatus['state'] = isSyncing
+            ? 'syncing'
+            : pendingCount > 0
+            ? 'pending'
+            : 'synced';
+          listener({ state, pendingCount, lastSyncedAt });
+        })
+        .catch(() => {});
       return () => {
         syncListeners = syncListeners.filter((l) => l !== listener);
       };
@@ -1226,85 +1237,149 @@ export const dbService = {
   // SERVIÇOS DE AMIGOS
   // ==========================================
   amigos: {
+    getBasicList: async (): Promise<Amigo[]> => {
+      const rows = await queryAll<any>(
+        `SELECT id, name, phone, pix_key, color, avatar_url, is_favorite, has_account, auto_accept_rule
+         FROM friends
+         ORDER BY is_favorite DESC, name ASC`
+      );
+      return rows.map((r) => {
+        const cleanPhone = stripCountryCode(r.phone || '');
+        return {
+          id: r.id,
+          nome: r.name,
+          name: r.name,
+          telefone: cleanPhone,
+          phone: cleanPhone,
+          pix_key: r.pix_key || '',
+          pix: r.pix_key || '',
+          cor: r.color || 'bg-sky-500',
+          color: r.color || 'bg-sky-500',
+          avatar_url: r.avatar_url || null,
+          favorito: !!r.is_favorite,
+          is_favorite: !!r.is_favorite,
+          auto_accept_rule: (r.auto_accept_rule === 'AUTO_ACCEPT' || r.auto_accept_rule === 'MANUAL'
+            ? r.auto_accept_rule
+            : 'DEFAULT') as 'DEFAULT' | 'AUTO_ACCEPT' | 'MANUAL',
+          has_account: !!r.has_account,
+          is_registered: !!r.has_account,
+        };
+      });
+    },
+
     getAll: async (monthFilter?: string): Promise<Amigo[]> => {
       const hasMonth = Boolean(monthFilter && monthFilter !== 'all');
-      const rows = await queryAll<any>(
-        `SELECT * FROM friends ORDER BY is_favorite DESC, name ASC`
-      );
+      const monthParams = hasMonth ? [monthFilter] : [];
 
-      const amigos: Amigo[] = [];
-      for (const r of rows) {
-        const normPhone = stripCountryCode(r.phone || '');
-        // 1. Participações onde Você pagou e o amigo te deve
-        const dividaRows = await queryAll<{ amount_owed: number; amount_paid: number }>(
-          `SELECT ep.amount_owed, ep.amount_paid
+      const [rows, allDividaRows, allVoceDeveRows] = await Promise.all([
+        queryAll<any>(`SELECT * FROM friends ORDER BY is_favorite DESC, name ASC`),
+        queryAll<{
+          friend_id: string;
+          f_phone: string | null;
+          f_name: string | null;
+          amount_owed: number;
+          amount_paid: number;
+        }>(
+          `SELECT ep.friend_id, f.phone as f_phone, f.name as f_name, ep.amount_owed, ep.amount_paid
            FROM expense_participants ep
            JOIN expenses e ON e.id = ep.expense_id
            LEFT JOIN friends f ON f.id = ep.friend_id
-           WHERE (
-             ep.friend_id = ?
-             OR (? != '' AND f.phone = ?)
-             OR LOWER(TRIM(f.name)) = LOWER(TRIM(?))
-           )
-           AND COALESCE(ep.status, 'ACCEPTED') != 'REJECTED'
-           AND COALESCE(e.self_status, 'ACCEPTED') != 'REJECTED'
-           AND (e.paid_by_friend_id IS NULL OR e.paid_by_friend_id = '')
-           ${hasMonth ? 'AND substr(e.expense_date, 1, 7) = ?' : ''}`,
-          hasMonth
-            ? [r.id, normPhone, normPhone, r.name || '', monthFilter]
-            : [r.id, normPhone, normPhone, r.name || '']
-        );
-
-        let dividaNum = 0;
-        let pendingCount = 0;
-        for (const dr of dividaRows) {
-          const pend = Number(dr.amount_owed) - Number(dr.amount_paid);
-          if (pend > 0.005) {
-            dividaNum += pend;
-            pendingCount += 1;
-          }
-        }
-
-        // 2. Despesas onde o amigo pagou (ou adicionou você pelo número) e Você deve a sua parte para ele
-        const voceDeveRows = await queryAll<{
+           WHERE COALESCE(ep.status, 'ACCEPTED') != 'REJECTED'
+             AND COALESCE(e.self_status, 'ACCEPTED') != 'REJECTED'
+             AND (e.paid_by_friend_id IS NULL OR e.paid_by_friend_id = '')
+             ${hasMonth ? 'AND substr(e.expense_date, 1, 7) = ?' : ''}`,
+          monthParams
+        ),
+        queryAll<{
+          paid_by_friend_id: string;
+          f_phone: string | null;
+          f_name: string | null;
           self_amount_owed: number;
           self_amount_paid: number;
           total_amount: number;
           part_count: number;
           part_sum: number;
         }>(
-          `SELECT e.self_amount_owed, e.self_amount_paid, e.total_amount,
-                  (SELECT COUNT(*) FROM expense_participants ep2 WHERE ep2.expense_id = e.id) as part_count,
-                  (SELECT COALESCE(SUM(amount_owed), 0) FROM expense_participants ep3 WHERE ep3.expense_id = e.id) as part_sum
+          `SELECT e.paid_by_friend_id, f.phone as f_phone, f.name as f_name,
+                  e.self_amount_owed, e.self_amount_paid, e.total_amount,
+                  COALESCE(agg.part_count, 0) as part_count,
+                  COALESCE(agg.part_sum, 0) as part_sum
            FROM expenses e
            LEFT JOIN friends f ON f.id = e.paid_by_friend_id
+           LEFT JOIN (
+             SELECT expense_id, COUNT(*) as part_count, COALESCE(SUM(amount_owed), 0) as part_sum
+             FROM expense_participants
+             GROUP BY expense_id
+           ) agg ON agg.expense_id = e.id
            WHERE e.paid_by_friend_id IS NOT NULL AND e.paid_by_friend_id != ''
              AND COALESCE(e.self_status, 'ACCEPTED') != 'REJECTED'
-             AND (
-               e.paid_by_friend_id = ?
-               OR (? != '' AND f.phone = ?)
-               OR LOWER(TRIM(f.name)) = LOWER(TRIM(?))
-             )
              ${hasMonth ? 'AND substr(e.expense_date, 1, 7) = ?' : ''}`,
-          hasMonth
-            ? [r.id, normPhone, normPhone, r.name || '', monthFilter]
-            : [r.id, normPhone, normPhone, r.name || '']
-        );
+          monthParams
+        ),
+      ]);
 
-        let voceDeveNum = 0;
-        for (const vr of voceDeveRows) {
+      // Pré-processa pendentes uma única vez em O(E)
+      const dividaPendentes = allDividaRows
+        .map((dr) => {
+          const pend = Number(dr.amount_owed) - Number(dr.amount_paid);
+          return {
+            friendId: dr.friend_id,
+            phone: dr.f_phone || '',
+            lowerName: (dr.f_name || '').trim().toLowerCase(),
+            pend,
+          };
+        })
+        .filter((d) => d.pend > 0.005);
+
+      const voceDevePendentes = allVoceDeveRows
+        .map((vr) => {
           const totalPeople = Number(vr.part_count || 1) + 1;
           const partSum = Number(vr.part_sum || 0);
           const selfOwed =
-            vr.self_amount_owed !== null && vr.self_amount_owed !== undefined && Number(vr.self_amount_owed) > 0
+            vr.self_amount_owed !== null &&
+            vr.self_amount_owed !== undefined &&
+            Number(vr.self_amount_owed) > 0
               ? Number(vr.self_amount_owed)
-              : Math.abs(partSum - Number(vr.total_amount || 0)) <= 0.1 || partSum >= Number(vr.total_amount || 0) - 0.1
+              : Math.abs(partSum - Number(vr.total_amount || 0)) <= 0.1 ||
+                partSum >= Number(vr.total_amount || 0) - 0.1
               ? 0
               : Number(vr.total_amount || 0) / totalPeople;
           const selfPaid = Number(vr.self_amount_paid || 0);
-          const pend = selfOwed - selfPaid;
-          if (pend > 0.005) {
-            voceDeveNum += pend;
+          return {
+            friendId: vr.paid_by_friend_id,
+            phone: vr.f_phone || '',
+            lowerName: (vr.f_name || '').trim().toLowerCase(),
+            pend: selfOwed - selfPaid,
+          };
+        })
+        .filter((v) => v.pend > 0.005);
+
+      const amigos: Amigo[] = [];
+      for (const r of rows) {
+        const normPhone = stripCountryCode(r.phone || '');
+        const lowerName = (r.name || '').trim().toLowerCase();
+
+        let dividaNum = 0;
+        let pendingCount = 0;
+        for (const d of dividaPendentes) {
+          if (
+            d.friendId === r.id ||
+            (normPhone !== '' && d.phone === normPhone) ||
+            (lowerName !== '' && d.lowerName === lowerName)
+          ) {
+            dividaNum += d.pend;
+            pendingCount += 1;
+          }
+        }
+
+        let voceDeveNum = 0;
+        for (const v of voceDevePendentes) {
+          if (
+            v.friendId === r.id ||
+            (normPhone !== '' && v.phone === normPhone) ||
+            (lowerName !== '' && v.lowerName === lowerName)
+          ) {
+            voceDeveNum += v.pend;
             pendingCount += 1;
           }
         }
@@ -1317,8 +1392,8 @@ export const dbService = {
           id: r.id,
           nome: r.name,
           name: r.name,
-          telefone: stripCountryCode(r.phone || ''),
-          phone: stripCountryCode(r.phone || ''),
+          telefone: normPhone,
+          phone: normPhone,
           pix_key: r.pix_key || '',
           pix: r.pix_key || '',
           cor: r.color || 'bg-sky-500',
@@ -1583,20 +1658,18 @@ export const dbService = {
   // ==========================================
   corridas: {
     getAll: async (): Promise<Corrida[]> => {
-      const session = await queryOne<any>('SELECT user_id FROM auth_session WHERE id = 1');
-      const currentUserId = session?.user_id || '';
-      const expRows = await queryAll<any>(
-        `SELECT e.*, g.name as group_name, f.name as payer_friend_name, f.phone as payer_friend_phone, f.pix_key as payer_friend_pix
-         FROM expenses e
-         LEFT JOIN groups_table g ON g.id = e.group_id
-         LEFT JOIN friends f ON f.id = e.paid_by_friend_id
-         WHERE COALESCE(e.self_status, 'ACCEPTED') != 'REJECTED'
-         ORDER BY e.expense_date DESC, e.rowid DESC`
-      );
-
-      const corridas: Corrida[] = [];
-      for (const e of expRows) {
-        const partRows = await queryAll<{
+      const [session, expRows, allPartRows] = await Promise.all([
+        queryOne<any>('SELECT user_id FROM auth_session WHERE id = 1'),
+        queryAll<any>(
+          `SELECT e.*, g.name as group_name, f.name as payer_friend_name, f.phone as payer_friend_phone, f.pix_key as payer_friend_pix
+           FROM expenses e
+           LEFT JOIN groups_table g ON g.id = e.group_id
+           LEFT JOIN friends f ON f.id = e.paid_by_friend_id
+           WHERE COALESCE(e.self_status, 'ACCEPTED') != 'REJECTED'
+           ORDER BY e.expense_date DESC, e.rowid DESC`
+        ),
+        queryAll<{
+          expense_id: string;
           friend_id: string;
           amount_owed: number;
           amount_paid: number;
@@ -1604,13 +1677,27 @@ export const dbService = {
           status?: string | null;
           friend_name?: string | null;
         }>(
-          `SELECT ep.friend_id, ep.amount_owed, ep.amount_paid, ep.receipt_url,
+          `SELECT ep.expense_id, ep.friend_id, ep.amount_owed, ep.amount_paid, ep.receipt_url,
                   COALESCE(ep.status, 'ACCEPTED') as status, f.name as friend_name
            FROM expense_participants ep
-           LEFT JOIN friends f ON f.id = ep.friend_id
-           WHERE ep.expense_id = ?`,
-          [e.id]
-        );
+           LEFT JOIN friends f ON f.id = ep.friend_id`
+        ),
+      ]);
+
+      const currentUserId = session?.user_id || '';
+      const partsByExpenseId = new Map<string, typeof allPartRows>();
+      for (const p of allPartRows) {
+        const list = partsByExpenseId.get(p.expense_id);
+        if (list) {
+          list.push(p);
+        } else {
+          partsByExpenseId.set(p.expense_id, [p]);
+        }
+      }
+
+      const corridas: Corrida[] = [];
+      for (const e of expRows) {
+        const partRows = partsByExpenseId.get(e.id) || [];
 
         const participantesIds = partRows.map((p) => p.friend_id);
         const pagamentos: Record<string, number> = {};
@@ -2124,23 +2211,37 @@ export const dbService = {
   // ==========================================
   grupos: {
     getAll: async (): Promise<Grupo[]> => {
-      const groupRows = await queryAll<any>('SELECT * FROM groups_table ORDER BY created_at DESC');
-      const session = await queryOne<any>('SELECT * FROM auth_session WHERE id = 1');
+      const [groupRows, session, allMemberRows, expCountRows] = await Promise.all([
+        queryAll<any>('SELECT * FROM groups_table ORDER BY created_at DESC'),
+        queryOne<any>('SELECT * FROM auth_session WHERE id = 1'),
+        queryAll<any>(
+          `SELECT gm.*, f.name as friend_name, f.phone as friend_phone, f.pix_key as friend_pix, f.color as friend_color, f.avatar_url as friend_avatar, f.has_account as friend_has_account
+           FROM group_members gm
+           LEFT JOIN friends f ON f.id = gm.friend_id`
+        ),
+        queryAll<{ group_id: string; cnt: number }>(
+          `SELECT group_id, COUNT(*) as cnt FROM expenses WHERE group_id IS NOT NULL GROUP BY group_id`
+        ),
+      ]);
+
+      const membersByGroup = new Map<string, any[]>();
+      for (const m of allMemberRows) {
+        const list = membersByGroup.get(m.group_id);
+        if (list) {
+          list.push(m);
+        } else {
+          membersByGroup.set(m.group_id, [m]);
+        }
+      }
+
+      const expCountByGroup = new Map<string, number>();
+      for (const row of expCountRows) {
+        expCountByGroup.set(row.group_id, Number(row.cnt || 0));
+      }
 
       const result: Grupo[] = [];
       for (const g of groupRows) {
-        const memberRows = await queryAll<any>(
-          `SELECT gm.*, f.name as friend_name, f.phone as friend_phone, f.pix_key as friend_pix, f.color as friend_color, f.avatar_url as friend_avatar, f.has_account as friend_has_account
-           FROM group_members gm
-           LEFT JOIN friends f ON f.id = gm.friend_id
-           WHERE gm.group_id = ?`,
-          [g.id]
-        );
-
-        const expCountRow = await queryOne<{ cnt: number }>(
-          'SELECT COUNT(*) as cnt FROM expenses WHERE group_id = ?',
-          [g.id]
-        );
+        const memberRows = membersByGroup.get(g.id) || [];
 
         const members = memberRows.map((m) => ({
           id: m.id,
@@ -2179,7 +2280,7 @@ export const dbService = {
           members,
           _count: {
             members: totalMembersCount,
-            expenses: Number(expCountRow?.cnt || 0),
+            expenses: expCountByGroup.get(g.id) || 0,
           },
         });
       }

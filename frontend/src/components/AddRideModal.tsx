@@ -1,5 +1,5 @@
 // src/components/AddRideModal.tsx
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -216,7 +216,7 @@ export function AddRideModal({
 
     if (initializedKeyRef.current === sessionKey) {
       Promise.all([
-        dbService.amigos.getAll(),
+        dbService.amigos.getBasicList(),
         dbService.grupos.getAll(),
         dbService.auth.getSessionUser(),
       ])
@@ -235,7 +235,7 @@ export function AddRideModal({
       setIsLoadingAmigos(true);
       try {
         const [dadosAmigos, dadosGrupos, sessionUser] = await Promise.all([
-          dbService.amigos.getAll(),
+          dbService.amigos.getBasicList(),
           dbService.grupos.getAll(),
           dbService.auth.getSessionUser(),
         ]);
@@ -776,6 +776,49 @@ export function AddRideModal({
     }
   };
 
+  const amigosOrdenados = useMemo(() => {
+    return [...amigosReais].sort((a, b) => {
+      const favA = Boolean(a.favorito || a.is_favorite);
+      const favB = Boolean(b.favorito || b.is_favorite);
+      if (favA !== favB) return favA ? -1 : 1;
+      const nomeA = a.nome || a.name || '';
+      const nomeB = b.nome || b.name || '';
+      return nomeA.localeCompare(nomeB, 'pt-BR', { sensitivity: 'base' });
+    });
+  }, [amigosReais]);
+
+  const selecionadosSet = useMemo(() => new Set(selecionados), [selecionados]);
+
+  const totalFavoritosCount = useMemo(
+    () => amigosOrdenados.filter((a) => a.favorito || a.is_favorite).length,
+    [amigosOrdenados]
+  );
+
+  const amigosSelecionadosObjetos = useMemo(
+    () => amigosOrdenados.filter((a) => selecionadosSet.has(a.id)),
+    [amigosOrdenados, selecionadosSet]
+  );
+
+  const amigosParticipantesFiltrados = useMemo(() => {
+    const termo = buscaParticipante.trim().toLowerCase();
+    return amigosOrdenados.filter((amigo) => {
+      if (termo) {
+        const nome = (amigo.nome || amigo.name || '').toLowerCase();
+        const fone = (amigo.telefone || amigo.phone || '').toLowerCase();
+        if (!nome.includes(termo) && !fone.includes(termo)) {
+          return false;
+        }
+      }
+      if (filtroParticipante === 'favoritos' && !(amigo.favorito || amigo.is_favorite)) {
+        return false;
+      }
+      if (filtroParticipante === 'selecionados' && !selecionadosSet.has(amigo.id)) {
+        return false;
+      }
+      return true;
+    });
+  }, [amigosOrdenados, buscaParticipante, filtroParticipante, selecionadosSet]);
+
   if (!isOpen) return null;
 
   const CurrentTagIcon = getIconByKey(selectedTagIconKey);
@@ -786,36 +829,6 @@ export function AddRideModal({
   const todayIso = getTodayDate();
   const yesterdayIso = getYesterdayDate();
   const isCustomDate = data !== todayIso && data !== yesterdayIso;
-
-  const amigosOrdenados = [...amigosReais].sort((a, b) => {
-    const favA = Boolean(a.favorito || a.is_favorite);
-    const favB = Boolean(b.favorito || b.is_favorite);
-    if (favA !== favB) return favA ? -1 : 1;
-    const nomeA = a.nome || a.name || '';
-    const nomeB = b.nome || b.name || '';
-    return nomeA.localeCompare(nomeB, 'pt-BR', { sensitivity: 'base' });
-  });
-
-  const totalFavoritosCount = amigosOrdenados.filter((a) => a.favorito || a.is_favorite).length;
-  const amigosSelecionadosObjetos = amigosOrdenados.filter((a) => selecionados.includes(a.id));
-
-  const amigosParticipantesFiltrados = amigosOrdenados.filter((amigo) => {
-    if (buscaParticipante.trim()) {
-      const termo = buscaParticipante.trim().toLowerCase();
-      const nome = (amigo.nome || amigo.name || '').toLowerCase();
-      const fone = (amigo.telefone || amigo.phone || '').toLowerCase();
-      if (!nome.includes(termo) && !fone.includes(termo)) {
-        return false;
-      }
-    }
-    if (filtroParticipante === 'favoritos' && !(amigo.favorito || amigo.is_favorite)) {
-      return false;
-    }
-    if (filtroParticipante === 'selecionados' && !selecionados.includes(amigo.id)) {
-      return false;
-    }
-    return true;
-  });
 
   // Estados de prontidão para o indicador de progresso (Heurística #1)
   const hasValor = valorNumerico > 0;
@@ -861,7 +874,7 @@ export function AddRideModal({
   return createPortal(
     <>
       <div
-        className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        className="fixed inset-0 bg-slate-950/60 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
         onClick={onClose}
       >
         <div

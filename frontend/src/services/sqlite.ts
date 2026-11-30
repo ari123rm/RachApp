@@ -117,8 +117,15 @@ export async function flushSQLite(immediate = false): Promise<void> {
   }
   flushTimeoutId = setTimeout(() => {
     flushTimeoutId = null;
-    flushSQLiteImmediate().catch(() => {});
-  }, 120);
+    const runFlush = () => {
+      flushSQLiteImmediate().catch(() => {});
+    };
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      (window as any).requestIdleCallback(runFlush, { timeout: 1200 });
+    } else {
+      runFlush();
+    }
+  }, 550);
 }
 
 function createSchema(db: Database) {
@@ -320,6 +327,22 @@ function createSchema(db: Database) {
     db.run('ALTER TABLE groups_table ADD COLUMN invite_code TEXT');
   } catch {
     // Coluna já existe
+  }
+
+  // Índices para evitar full table scans nas consultas frequentes de rachas, grupos e amigos
+  try {
+    db.run(`
+      CREATE INDEX IF NOT EXISTS idx_expenses_group_id ON expenses(group_id);
+      CREATE INDEX IF NOT EXISTS idx_expenses_paid_by ON expenses(paid_by_friend_id);
+      CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
+      CREATE INDEX IF NOT EXISTS idx_ep_expense_id ON expense_participants(expense_id);
+      CREATE INDEX IF NOT EXISTS idx_ep_friend_id ON expense_participants(friend_id);
+      CREATE INDEX IF NOT EXISTS idx_gm_group_id ON group_members(group_id);
+      CREATE INDEX IF NOT EXISTS idx_friends_phone ON friends(phone);
+      CREATE INDEX IF NOT EXISTS idx_notif_read ON notifications(read);
+    `);
+  } catch {
+    // Ignora caso algum índice não possa ser criado
   }
 }
 
