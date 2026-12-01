@@ -1015,7 +1015,7 @@ function AddGroupFlowContent({
         {/* ==============================================================
             3. RODAPÉ FIXO COM VALIDAÇÃO INLINE E AÇÕES
            ============================================================== */}
-        <footer className="bg-[var(--bg-surface)] border-t border-[var(--border-color)] px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom,0px))] shrink-0">
+        <footer className="bg-[var(--bg-surface)] border-t border-[var(--border-color)] px-4 sm:px-6 pt-3 pb-[max(2rem,calc(env(safe-area-inset-bottom,0px)+1.25rem))] sm:pb-5 shrink-0">
           <div className="max-w-xl mx-auto w-full space-y-2.5">
             {erro && (
               <div

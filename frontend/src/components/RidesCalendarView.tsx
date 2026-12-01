@@ -46,10 +46,10 @@ function getTodayIso(): string {
 
 interface DaySummary {
   rides: Corrida[];
-  total: number;
-  hasOwe: boolean;
-  hasReceiveOrPaid: boolean;
-  hasPending: boolean;
+  hasOwe: boolean; // Vermelho: devendo
+  hasOwedToYou: boolean; // Verde: te devem
+  hasPending: boolean; // Amarelo: pendente de aceite
+  hasSettled: boolean; // Azul: quitado
 }
 
 export function RidesCalendarView({
@@ -80,20 +80,23 @@ export function RidesCalendarView({
 
       const existing = map.get(key) || {
         rides: [],
-        total: 0,
         hasOwe: false,
-        hasReceiveOrPaid: false,
+        hasOwedToYou: false,
         hasPending: false,
+        hasSettled: false,
       };
       existing.rides.push(c);
-      existing.total += Number(c.valorTotal || 0);
+
       if (hasRecusados || isInvitePending) {
         existing.hasPending = true;
       } else if (st.amountYouOwe > 0.005) {
         existing.hasOwe = true;
+      } else if (st.amountOwedToYou > 0.005) {
+        existing.hasOwedToYou = true;
       } else {
-        existing.hasReceiveOrPaid = true;
+        existing.hasSettled = true;
       }
+
       map.set(key, existing);
     }
     return map;
@@ -103,18 +106,16 @@ export function RidesCalendarView({
 
   const monthStats = useMemo(() => {
     let count = 0;
-    let total = 0;
     const activeDates: string[] = [];
 
     for (const [dateKey, summary] of ridesByDate.entries()) {
       if (dateKey.startsWith(monthPrefix)) {
         count += summary.rides.length;
-        total += summary.total;
         activeDates.push(dateKey);
       }
     }
     activeDates.sort((a, b) => b.localeCompare(a));
-    return { count, total, activeDates };
+    return { count, activeDates };
   }, [ridesByDate, monthPrefix]);
 
   // Último mês com rachas (para oferecer atalho caso o mês atual esteja vazio)
@@ -205,7 +206,7 @@ export function RidesCalendarView({
             <p className="text-[11px] font-medium text-[var(--text-secondary)] mt-0.5 tabular-nums">
               {monthStats.count === 0
                 ? 'Sem rachas neste mês'
-                : `${monthStats.count} ${monthStats.count === 1 ? 'racha' : 'rachas'} · R$ ${moneyConverter(monthStats.total)}`}
+                : `${monthStats.count} ${monthStats.count === 1 ? 'racha no mês' : 'rachas no mês'}`}
             </p>
           </div>
 
@@ -246,7 +247,7 @@ export function RidesCalendarView({
         <div className="grid grid-cols-7 gap-1">
           {calendarCells.map((cell, idx) => {
             if (!cell.iso || cell.day === null) {
-              return <div key={`empty-${idx}`} className="h-11 sm:h-12" />;
+              return <div key={`empty-${idx}`} className="h-12" />;
             }
 
             const summary = ridesByDate.get(cell.iso);
@@ -259,7 +260,7 @@ export function RidesCalendarView({
                 key={cell.iso}
                 type="button"
                 onClick={() => setSelectedDate(cell.iso!)}
-                className={`relative h-11 sm:h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 border ${
+                className={`relative h-12 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors active:scale-95 border ${
                   isSelected
                     ? 'bg-[var(--primary)] text-white border-[var(--primary)] shadow-xs'
                     : isToday
@@ -277,30 +278,29 @@ export function RidesCalendarView({
                   {cell.day}
                 </span>
 
-                {/* Indicadores de status dos rachas do dia */}
-                <div className="flex items-center justify-center gap-0.5 h-2">
-                  {summary?.hasOwe && (
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isSelected ? 'bg-rose-200' : 'bg-[#F43F5E]'
-                      }`}
-                    />
-                  )}
-                  {summary?.hasReceiveOrPaid && (
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isSelected ? 'bg-emerald-200' : 'bg-[#10B981]'
-                      }`}
-                    />
-                  )}
-                  {summary?.hasPending && (
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isSelected ? 'bg-amber-200' : 'bg-[#F59E0B]'
-                      }`}
-                    />
-                  )}
-                </div>
+                {/* Indicadores de status dos rachas do dia (4 cores distintas) */}
+                {hasRides ? (
+                  <div
+                    className={`flex items-center justify-center gap-0.5 px-1 py-0.5 rounded-full ${
+                      isSelected ? 'bg-white/90' : ''
+                    }`}
+                  >
+                    {summary?.hasOwe && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#F43F5E]" />
+                    )}
+                    {summary?.hasOwedToYou && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+                    )}
+                    {summary?.hasPending && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B]" />
+                    )}
+                    {summary?.hasSettled && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6]" />
+                    )}
+                  </div>
+                ) : (
+                  <div className="h-2.5" />
+                )}
 
                 {summary && summary.rides.length > 1 && (
                   <span
@@ -316,20 +316,24 @@ export function RidesCalendarView({
           })}
         </div>
 
-        {/* Legenda discreta */}
+        {/* Legenda das 4 cores */}
         <div className="pt-2.5 border-t border-[var(--border-color)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#F43F5E]" />
-              <span>A pagar</span>
+              <span>Devendo</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#10B981]" />
-              <span>A receber / Pago</span>
+              <span>Te devem</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#F59E0B]" />
-              <span>Pendência</span>
+              <span>Pendente de aceite</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
+              <span>Quitado</span>
             </span>
           </div>
 
@@ -353,25 +357,23 @@ export function RidesCalendarView({
             <h4 className="font-display text-xs sm:text-sm font-bold text-[var(--text-primary)]">
               {formatRideDateHeader(selectedDate)}
             </h4>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
             {selectedDayRides.length > 0 && (
-              <span className="text-xs font-bold text-[var(--primary)] tabular-nums">
-                R$ {moneyConverter(selectedDaySummary?.total || 0)}
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-color)] text-[var(--text-secondary)] tabular-nums shrink-0">
+                {selectedDayRides.length}
               </span>
             )}
-            {onOpenAddRide && (
-              <button
-                type="button"
-                onClick={() => onOpenAddRide({ data: selectedDate })}
-                className="h-8 px-2.5 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] text-xs font-semibold inline-flex items-center gap-1 hover:opacity-90 transition-opacity active:scale-95 whitespace-nowrap"
-              >
-                <Plus size={13} strokeWidth={2.4} />
-                <span>Novo racha</span>
-              </button>
-            )}
           </div>
+
+          {onOpenAddRide && (
+            <button
+              type="button"
+              onClick={() => onOpenAddRide({ data: selectedDate })}
+              className="h-8 px-2.5 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] text-xs font-semibold inline-flex items-center gap-1 hover:opacity-90 transition-opacity active:scale-95 whitespace-nowrap shrink-0"
+            >
+              <Plus size={13} strokeWidth={2.4} />
+              <span>Novo racha</span>
+            </button>
+          )}
         </div>
 
         {selectedDayRides.length > 0 ? (

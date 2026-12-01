@@ -748,7 +748,7 @@ export function AddFriendModal({
           </div>
 
           {/* 3. Rodapé Fixo com Validação Inline + CTA Contextual */}
-          <div className="px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom,0px))] border-t border-[var(--border-color)] bg-[var(--bg-surface)] space-y-2.5 shrink-0">
+          <div className="px-5 pt-3 pb-[max(2rem,calc(env(safe-area-inset-bottom,0px)+1.25rem))] sm:pb-5 border-t border-[var(--border-color)] bg-[var(--bg-surface)] space-y-2.5 shrink-0">
             {erro && (
               <div
                 role="alert"

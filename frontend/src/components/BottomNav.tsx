@@ -54,7 +54,7 @@ export const BottomNav = memo(function BottomNav({ activeTab, setActiveTab, onAd
   };
 
   return (
-    <nav className="fixed bottom-0 left-0 w-full bg-[var(--bg-surface)] border-t border-[var(--border-color)] pb-safe z-30 select-none">
+    <nav className="fixed bottom-0 left-0 w-full bg-[var(--bg-surface)] border-t border-[var(--border-color)] pb-[max(env(safe-area-inset-bottom,0px),12px)] z-30 select-none">
       <div className="flex justify-around items-center h-16 max-w-lg md:max-w-xl lg:max-w-2xl mx-auto px-2 sm:px-4">
         {leftItems.map(renderNavItem)}
 

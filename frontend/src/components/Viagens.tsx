@@ -3,13 +3,14 @@ import { useState, useEffect, useMemo, useRef, memo } from 'react';
 import { RideCard, formatRideDateHeader, getCategoryIcon } from './RideCard';
 import { RideDetailsModal } from './RideDetailsModal';
 import { RidesCalendarView } from './RidesCalendarView';
+import { RideFiltersModal, type DatePresetKey } from './RideFiltersModal';
 import { TopBar } from './TopBar';
 import {
   LoaderCircle,
   ChevronDown,
   ArrowDownUp,
   Search,
-  Filter,
+  SlidersHorizontal,
   X,
   RotateCcw,
   Calendar,
@@ -88,6 +89,7 @@ export const Viagens = memo(function Viagens({
   const [filtroTag, setFiltroTag] = useState('');
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
+  const [activeDatePreset, setActiveDatePreset] = useState<DatePresetKey>('tudo');
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
 
   useEffect(() => {
@@ -463,6 +465,7 @@ export const Viagens = memo(function Viagens({
     setFiltroTag('');
     setDataInicio('');
     setDataFim('');
+    setActiveDatePreset('tudo');
     setItensVisiveis(8);
   };
 
@@ -472,12 +475,14 @@ export const Viagens = memo(function Viagens({
     setFiltroTag('');
     setDataInicio('');
     setDataFim('');
+    setActiveDatePreset('tudo');
     setItensVisiveis(8);
   };
 
   const aplicarPredefinicaoData = (tipo: '7d' | '30d' | 'mes' | 'ano' | 'tudo') => {
     const now = new Date();
     setItensVisiveis(8);
+    setActiveDatePreset(tipo);
     if (tipo === 'tudo') {
       setDataInicio('');
       setDataFim('');
@@ -524,9 +529,13 @@ export const Viagens = memo(function Viagens({
     <div className="space-y-3.5 relative">
       <TopBar
         title="Histórico de Rachas"
-        subtitle={`${corridasFiltradas.length} ${
-          corridasFiltradas.length === 1 ? 'racha encontrado' : 'rachas encontrados'
-        }`}
+        subtitle={
+          viewMode === 'calendario'
+            ? `${corridas.length} ${corridas.length === 1 ? 'racha no total' : 'rachas no total'}`
+            : `${corridasFiltradas.length} ${
+                corridasFiltradas.length === 1 ? 'racha encontrado' : 'rachas encontrados'
+              }`
+        }
       />
 
       {/* Alternador de visualização: Lista | Calendário */}
@@ -545,7 +554,10 @@ export const Viagens = memo(function Viagens({
         </button>
         <button
           type="button"
-          onClick={() => setViewMode('calendario')}
+          onClick={() => {
+            setMostrarFiltros(false);
+            setViewMode('calendario');
+          }}
           className={`h-9 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
             viewMode === 'calendario'
               ? 'bg-[var(--primary)] text-white shadow-xs'
@@ -557,415 +569,189 @@ export const Viagens = memo(function Viagens({
         </button>
       </div>
 
-      {/* Barra de Pesquisa + Botões de Filtro e Ordenação ao lado */}
-      <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0 h-11 bg-[var(--bg-surface)] rounded-xl flex items-center px-3.5 text-[var(--text-secondary)] border border-[var(--border-color)] focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary-focus-ring)] transition-all shadow-sm">
-          <Search size={18} strokeWidth={2} className="mr-2.5 text-[var(--text-secondary)] shrink-0" />
-          <input
-            type="text"
-            placeholder="Buscar racha, tag, criador ou amigo..."
-            value={busca}
-            onChange={(e) => {
-              setBusca(e.target.value);
-              setItensVisiveis(8);
-            }}
-            className="bg-transparent w-full min-w-0 outline-none text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] text-sm"
-          />
-          {busca && (
+      {/* Controles de Busca e Filtros (apenas no modo Lista) */}
+      {viewMode === 'lista' && (
+        <>
+          {/* Barra de Pesquisa + Botão de Filtros com rótulo + Ordenação */}
+          <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0 h-11 bg-[var(--bg-surface)] rounded-xl flex items-center px-3.5 text-[var(--text-secondary)] border border-[var(--border-color)] focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary-focus-ring)] transition-colors shadow-xs">
+              <Search
+                size={17}
+                strokeWidth={2}
+                className="mr-2 text-[var(--text-secondary)] shrink-0"
+              />
+              <input
+                type="text"
+                placeholder="Buscar título, tag, criador..."
+                value={busca}
+                onChange={(e) => {
+                  setBusca(e.target.value);
+                  setItensVisiveis(8);
+                }}
+                className="bg-transparent w-full min-w-0 outline-none text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] text-sm"
+              />
+              {busca && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBusca('');
+                    setItensVisiveis(8);
+                  }}
+                  aria-label="Limpar busca"
+                  className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-1 shrink-0"
+                >
+                  <X size={15} strokeWidth={2} />
+                </button>
+              )}
+            </div>
+
             <button
               type="button"
-              onClick={() => {
-                setBusca('');
-                setItensVisiveis(8);
-              }}
-              className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-1 shrink-0"
-              title="Limpar busca"
+              onClick={() => setMostrarFiltros(true)}
+              className={`h-11 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 border shadow-xs transition-colors active:scale-95 ${
+                totalFiltrosAvancados > 0
+                  ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                  : 'bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--primary)]/50 border-[var(--border-color)]'
+              }`}
+              title="Abrir filtros"
             >
-              <X size={16} strokeWidth={2} />
+              <SlidersHorizontal size={15} strokeWidth={2.2} />
+              <span>Filtros</span>
+              {totalFiltrosAvancados > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-white/20 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {totalFiltrosAvancados}
+                </span>
+              )}
             </button>
-          )}
-        </div>
 
-        <button
-          type="button"
-          onClick={() => setMostrarFiltros(!mostrarFiltros)}
-          className={`relative w-11 h-11 rounded-full transition-all flex items-center justify-center shrink-0 border shadow-sm active:scale-95 ${
-            mostrarFiltros || totalFiltrosAvancados > 0
-              ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-              : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-color)]'
-          }`}
-          title="Filtros avançados"
-        >
-          <Filter size={17} strokeWidth={2} />
-          {totalFiltrosAvancados > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F43F5E] text-white text-[10px] font-bold flex items-center justify-center border-2 border-[var(--bg-app)]">
-              {totalFiltrosAvancados}
-            </span>
-          )}
-        </button>
-
-        {viewMode === 'lista' && (
-          <button
-            type="button"
-            onClick={() => setOrdemCrescente(!ordemCrescente)}
-            className={`w-11 h-11 rounded-full transition-colors flex items-center justify-center shrink-0 border shadow-sm active:scale-95 ${
-              ordemCrescente
-                ? 'bg-[var(--primary-light)] text-[var(--primary)] border-[var(--primary)]/40'
-                : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-color)]'
-            }`}
-            title={ordemCrescente ? 'Mais antigos primeiro' : 'Mais recentes primeiro'}
-          >
-            <ArrowDownUp size={17} strokeWidth={2} />
-          </button>
-        )}
-      </div>
-
-      {/* Botões de Filtros Rápidos de Status (Tudo, A Pagar, A Receber, Quitados) */}
-      <div
-        data-horizontal-scroll="true"
-        className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide pt-0.5"
-      >
-        {botoesFiltro.map((btn) => {
-          const isActive = filtroStatus === btn.id;
-          const Icon = btn.icon;
-          return (
             <button
-              key={btn.id}
               type="button"
-              onClick={() => handleSetFiltroStatus(btn.id)}
-              className={`h-9 px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 border ${
-                isActive
-                  ? 'bg-[var(--primary)] text-white border-[var(--primary)] shadow-sm'
+              onClick={() => setOrdemCrescente(!ordemCrescente)}
+              aria-label={ordemCrescente ? 'Mais antigos primeiro' : 'Mais recentes primeiro'}
+              title={ordemCrescente ? 'Mais antigos primeiro' : 'Mais recentes primeiro'}
+              className={`w-11 h-11 rounded-xl transition-colors flex items-center justify-center shrink-0 border shadow-xs active:scale-95 ${
+                ordemCrescente
+                  ? 'bg-[var(--primary-light)] text-[var(--primary)] border-[var(--primary)]/40'
                   : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-color)]'
               }`}
             >
-              {Icon && (
-                <Icon
-                  size={14}
-                  strokeWidth={2}
-                  className={isActive ? 'text-white' : btn.color}
-                />
-              )}
-              <span>{btn.label}</span>
-              <span
-                className={`text-[11px] px-1.5 py-0.2 rounded-full font-bold tabular-nums ${
-                  isActive
-                    ? 'bg-white/20 text-white'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-                }`}
-              >
-                {btn.count}
-              </span>
+              <ArrowDownUp size={16} strokeWidth={2} />
             </button>
-          );
-        })}
-      </div>
+          </div>
 
-      {/* Chips de Filtros Avançados Ativos (Criador, Amigo, Tag ou Período) */}
-      {totalFiltrosAvancados > 0 && (
-        <div
-          data-horizontal-scroll="true"
-          className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide text-xs"
-        >
-          {criadorSelecionadoFiltro && (
-            <span className="bg-[var(--primary-light)] text-[var(--primary)] px-2.5 py-1 rounded-full flex items-center gap-1.5 font-semibold shrink-0">
-              <UserCheck size={12} strokeWidth={2.2} />
-              <span>Criador: {criadorSelecionadoFiltro.label}</span>
-              <button type="button" onClick={() => setFiltroCriador('')}>
-                <X size={12} strokeWidth={2} />
-              </button>
-            </span>
-          )}
-
-          {amigoSelecionadoFiltro && (
-            <span className="bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-color)] px-2.5 py-1 rounded-full flex items-center gap-1.5 font-medium shrink-0">
-              <User size={12} strokeWidth={2} className="text-[var(--primary)]" />
-              <span>{amigoSelecionadoFiltro.nome || amigoSelecionadoFiltro.name}</span>
-              <button type="button" onClick={() => setFiltroAmigoId('')}>
-                <X size={12} strokeWidth={2} />
-              </button>
-            </span>
-          )}
-
-          {filtroTag && (
-            <span className="bg-[var(--primary-light)] text-[var(--primary)] px-2.5 py-1 rounded-full flex items-center gap-1.5 font-medium shrink-0">
-              <Tag size={12} strokeWidth={2} />
-              <span>{filtroTag}</span>
-              <button type="button" onClick={() => setFiltroTag('')}>
-                <X size={12} strokeWidth={2} />
-              </button>
-            </span>
-          )}
-
-          {(dataInicio || dataFim) && (
-            <span className="bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-color)] px-2.5 py-1 rounded-full flex items-center gap-1.5 font-medium shrink-0">
-              <Calendar size={12} strokeWidth={2} className="text-[var(--primary)]" />
-              <span>
-                {dataInicio && dataFim
-                  ? `${dataInicio.split('-').reverse().slice(0, 2).join('/')} - ${dataFim.split('-').reverse().slice(0, 2).join('/')}`
-                  : dataInicio
-                  ? `Desde ${dataInicio.split('-').reverse().slice(0, 2).join('/')}`
-                  : `Até ${dataFim.split('-').reverse().slice(0, 2).join('/')}`}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setDataInicio('');
-                  setDataFim('');
-                }}
-              >
-                <X size={12} strokeWidth={2} />
-              </button>
-            </span>
-          )}
-
-          <button
-            type="button"
-            onClick={limparFiltrosAvancados}
-            className="text-[var(--text-secondary)] hover:text-[#F43F5E] px-2 py-1 rounded-full transition-colors flex items-center gap-1 shrink-0 ml-auto font-medium"
-            title="Limpar filtros avançados"
+          {/* Botões de Filtros Rápidos de Status (Tudo, A Pagar, A Receber, Quitados) */}
+          <div
+            data-horizontal-scroll="true"
+            className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide pt-0.5"
           >
-            <RotateCcw size={12} strokeWidth={2} />
-            <span className="text-xs">Limpar</span>
-          </button>
-        </div>
-      )}
-
-      {/* Painel Expansível de Filtros Avançados */}
-      {mostrarFiltros && (
-        <div className="ds-card p-4 sm:p-5 space-y-4 animate-fade-in">
-          {/* 1. Filtro por Criador do Racha */}
-          <div>
-            <label className="text-[var(--text-secondary)] text-xs uppercase font-semibold flex items-center gap-1.5 mb-2">
-              <UserCheck size={14} strokeWidth={2} className="text-[var(--primary)]" /> Filtrar por
-              Criador do Racha
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setFiltroCriador('');
-                  setItensVisiveis(8);
-                }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
-                  filtroCriador === ''
-                    ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                Todos ({corridas.length})
-              </button>
-              {criadoresDisponiveis.map((criador) => {
-                const isSelected = filtroCriador === criador.key;
-                return (
-                  <button
-                    key={criador.key}
-                    type="button"
-                    onClick={() => {
-                      setFiltroCriador(isSelected ? '' : criador.key);
-                      setItensVisiveis(8);
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border inline-flex items-center gap-1.5 ${
-                      isSelected
-                        ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span>{criador.key === 'me' ? 'Criados por mim' : criador.label}</span>
-                    <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold tabular-nums ${
-                        isSelected
-                          ? 'bg-white/20 text-white'
-                          : 'bg-[var(--bg-surface)] text-[var(--text-secondary)]'
-                      }`}
-                    >
-                      {criador.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 2. Filtro por Amigo */}
-          <div>
-            <label className="text-[var(--text-secondary)] text-xs uppercase font-semibold flex items-center gap-1.5 mb-2">
-              <User size={14} strokeWidth={2} className="text-[var(--primary)]" /> Filtrar por Amigo
-            </label>
-            <select
-              value={filtroAmigoId}
-              onChange={(e) => {
-                setFiltroAmigoId(e.target.value);
-                setItensVisiveis(8);
-              }}
-              className="ds-input"
-            >
-              <option value="">Todos os amigos</option>
-              {amigos.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.nome || a.name || 'Amigo'}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* 2. Filtro por Tag */}
-          <div>
-            <label className="text-[var(--text-secondary)] text-xs uppercase font-semibold flex items-center gap-1.5 mb-2">
-              <Tag size={14} strokeWidth={2} className="text-[var(--primary)]" /> Filtrar por
-              Categoria / Tag
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setFiltroTag('');
-                  setItensVisiveis(8);
-                }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
-                  filtroTag === ''
-                    ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                Todas
-              </button>
-              {tagsDisponiveis.map((t) => {
-                const TagFilterIcon = getCategoryIcon(t);
-                const isSelected = filtroTag.toLowerCase() === t.toLowerCase();
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => {
-                      setFiltroTag(isSelected ? '' : t);
-                      setItensVisiveis(8);
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border inline-flex items-center gap-1.5 ${
-                      isSelected
-                        ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <TagFilterIcon
-                      size={13}
+            {botoesFiltro.map((btn) => {
+              const isActive = filtroStatus === btn.id;
+              const Icon = btn.icon;
+              return (
+                <button
+                  key={btn.id}
+                  type="button"
+                  onClick={() => handleSetFiltroStatus(btn.id)}
+                  className={`h-9 px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 shrink-0 border ${
+                    isActive
+                      ? 'bg-[var(--primary)] text-white border-[var(--primary)] shadow-xs'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-color)]'
+                  }`}
+                >
+                  {Icon && (
+                    <Icon
+                      size={14}
                       strokeWidth={2}
-                      className={isSelected ? 'text-white' : 'text-[var(--primary)]'}
+                      className={isActive ? 'text-white' : btn.color}
                     />
-                    <span>{t}</span>
+                  )}
+                  <span>{btn.label}</span>
+                  <span
+                    className={`text-[11px] px-1.5 py-0.2 rounded-full font-bold tabular-nums ${
+                      isActive
+                        ? 'bg-white/20 text-white'
+                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {btn.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Chips de Filtros Avançados Ativos (Criador, Amigo, Tag ou Período) */}
+          {totalFiltrosAvancados > 0 && (
+            <div
+              data-horizontal-scroll="true"
+              className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide text-xs"
+            >
+              {criadorSelecionadoFiltro && (
+                <span className="bg-[var(--primary-light)] text-[var(--primary)] px-2.5 py-1 rounded-full flex items-center gap-1.5 font-semibold shrink-0">
+                  <UserCheck size={12} strokeWidth={2.2} />
+                  <span>
+                    Criador:{' '}
+                    {criadorSelecionadoFiltro.key === 'me'
+                      ? 'Você'
+                      : criadorSelecionadoFiltro.label}
+                  </span>
+                  <button type="button" onClick={() => setFiltroCriador('')} aria-label="Remover filtro de criador">
+                    <X size={12} strokeWidth={2.2} />
                   </button>
-                );
-              })}
-            </div>
-          </div>
+                </span>
+              )}
 
-          {/* 3. Filtro por Data */}
-          <div>
-            <label className="text-[var(--text-secondary)] text-xs uppercase font-semibold flex items-center gap-1.5 mb-2">
-              <Calendar size={14} strokeWidth={2} className="text-[var(--primary)]" /> Filtrar por
-              Período
-            </label>
+              {amigoSelecionadoFiltro && (
+                <span className="bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-color)] px-2.5 py-1 rounded-full flex items-center gap-1.5 font-medium shrink-0">
+                  <User size={12} strokeWidth={2} className="text-[var(--primary)]" />
+                  <span>{amigoSelecionadoFiltro.nome || amigoSelecionadoFiltro.name}</span>
+                  <button type="button" onClick={() => setFiltroAmigoId('')} aria-label="Remover filtro de participante">
+                    <X size={12} strokeWidth={2.2} />
+                  </button>
+                </span>
+              )}
 
-            {/* Atalhos de Data */}
-            <div className="flex flex-wrap gap-1.5 mb-3">
-              <button
-                type="button"
-                onClick={() => aplicarPredefinicaoData('7d')}
-                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-              >
-                Últimos 7 dias
-              </button>
-              <button
-                type="button"
-                onClick={() => aplicarPredefinicaoData('30d')}
-                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-              >
-                Últimos 30 dias
-              </button>
-              <button
-                type="button"
-                onClick={() => aplicarPredefinicaoData('mes')}
-                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-              >
-                Este Mês
-              </button>
-              <button
-                type="button"
-                onClick={() => aplicarPredefinicaoData('ano')}
-                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-              >
-                Este Ano
-              </button>
+              {filtroTag && (
+                <span className="bg-[var(--primary-light)] text-[var(--primary)] px-2.5 py-1 rounded-full flex items-center gap-1.5 font-medium shrink-0">
+                  <Tag size={12} strokeWidth={2} />
+                  <span>{filtroTag}</span>
+                  <button type="button" onClick={() => setFiltroTag('')} aria-label="Remover filtro de categoria">
+                    <X size={12} strokeWidth={2.2} />
+                  </button>
+                </span>
+              )}
+
               {(dataInicio || dataFim) && (
-                <button
-                  type="button"
-                  onClick={() => aplicarPredefinicaoData('tudo')}
-                  className="px-3 py-1.5 rounded-xl text-xs font-medium text-[#F43F5E] hover:opacity-80 transition-colors"
-                >
-                  Limpar data
-                </button>
-              )}
-            </div>
-
-            {/* Inputs de Data Personalizada */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="min-w-0">
-                <span className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
-                  Data Início:
+                <span className="bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-color)] px-2.5 py-1 rounded-full flex items-center gap-1.5 font-medium shrink-0">
+                  <Calendar size={12} strokeWidth={2} className="text-[var(--primary)]" />
+                  <span>
+                    {dataInicio && dataFim
+                      ? `${dataInicio.split('-').reverse().slice(0, 2).join('/')} - ${dataFim.split('-').reverse().slice(0, 2).join('/')}`
+                      : dataInicio
+                      ? `Desde ${dataInicio.split('-').reverse().slice(0, 2).join('/')}`
+                      : `Até ${dataFim.split('-').reverse().slice(0, 2).join('/')}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => aplicarPredefinicaoData('tudo')}
+                    aria-label="Remover filtro de período"
+                  >
+                    <X size={12} strokeWidth={2.2} />
+                  </button>
                 </span>
-                <input
-                  type="date"
-                  value={dataInicio}
-                  onChange={(e) => {
-                    setDataInicio(e.target.value);
-                    setItensVisiveis(8);
-                  }}
-                  className="ds-input text-xs"
-                />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
-                  Data Fim:
-                </span>
-                <input
-                  type="date"
-                  value={dataFim}
-                  onChange={(e) => {
-                    setDataFim(e.target.value);
-                    setItensVisiveis(8);
-                  }}
-                  className="ds-input text-xs"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Rodapé do Painel */}
-          <div className="pt-3 border-t border-[var(--border-color)] flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              {corridasFiltradas.length}{' '}
-              {corridasFiltradas.length === 1 ? 'racha filtrado' : 'rachas filtrados'}
-            </span>
-            <div className="flex gap-2">
-              {totalFiltrosAvancados > 0 && (
-                <button
-                  type="button"
-                  onClick={limparFiltrosAvancados}
-                  className="px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-                >
-                  Resetar
-                </button>
               )}
+
               <button
                 type="button"
-                onClick={() => setMostrarFiltros(false)}
-                className="bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white px-4 py-2 rounded-xl text-xs font-semibold transition-colors"
+                onClick={limparFiltrosAvancados}
+                className="text-[var(--text-secondary)] hover:text-[#F43F5E] px-2 py-1 rounded-full transition-colors flex items-center gap-1 shrink-0 ml-auto font-semibold"
               >
-                Concluir
+                <RotateCcw size={12} strokeWidth={2} />
+                <span>Limpar</span>
               </button>
             </div>
-          </div>
-        </div>
+          )}
+        </>
       )}
 
       {/* Convites de Racha Pendentes */}
@@ -1068,11 +854,11 @@ export const Viagens = memo(function Viagens({
         </section>
       )}
 
-      {/* Visualização em Calendário ou Lista */}
+      {/* Visualização em Calendário (sem filtros) ou Lista */}
       {viewMode === 'calendario' ? (
-        <div className="mt-3">
+        <div className="mt-2">
           <RidesCalendarView
-            corridas={corridasFiltradas}
+            corridas={corridas}
             allCorridas={corridas}
             amigos={amigos}
             myAvatarUrl={myAvatarUrl}
@@ -1174,6 +960,48 @@ export const Viagens = memo(function Viagens({
           )}
         </div>
       )}
+
+      {/* Modal de Filtros Avançados (Modo Lista) */}
+      <RideFiltersModal
+        isOpen={mostrarFiltros}
+        onClose={() => setMostrarFiltros(false)}
+        totalCorridas={corridas.length}
+        filteredCount={corridasFiltradas.length}
+        criadoresDisponiveis={criadoresDisponiveis}
+        filtroCriador={filtroCriador}
+        onChangeCriador={(key) => {
+          setFiltroCriador(key);
+          setItensVisiveis(8);
+        }}
+        amigos={amigos}
+        filtroAmigoId={filtroAmigoId}
+        onChangeAmigoId={(id) => {
+          setFiltroAmigoId(id);
+          setItensVisiveis(8);
+        }}
+        tagsDisponiveis={tagsDisponiveis}
+        filtroTag={filtroTag}
+        onChangeTag={(tagVal) => {
+          setFiltroTag(tagVal);
+          setItensVisiveis(8);
+        }}
+        dataInicio={dataInicio}
+        dataFim={dataFim}
+        activeDatePreset={activeDatePreset}
+        onApplyDatePreset={aplicarPredefinicaoData}
+        onChangeDataInicio={(val) => {
+          setDataInicio(val);
+          setActiveDatePreset(val || dataFim ? 'custom' : 'tudo');
+          setItensVisiveis(8);
+        }}
+        onChangeDataFim={(val) => {
+          setDataFim(val);
+          setActiveDatePreset(dataInicio || val ? 'custom' : 'tudo');
+          setItensVisiveis(8);
+        }}
+        activeFilterCount={totalFiltrosAvancados}
+        onClearAll={limparFiltrosAvancados}
+      />
 
       <RideDetailsModal
         isOpen={!!corridaSelecionada}

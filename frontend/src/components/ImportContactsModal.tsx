@@ -256,7 +256,7 @@ export function ImportContactsModal({
     >
       <div
         ref={sheetRef}
-        className="bg-[var(--bg-surface)] w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border border-[var(--border-color)] shadow-xl flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden animate-slide-up pb-safe"
+        className="bg-[var(--bg-surface)] w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border border-[var(--border-color)] shadow-xl flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Handle de arrastar para baixo */}
@@ -492,7 +492,7 @@ export function ImportContactsModal({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-[var(--border-color)] bg-[var(--bg-surface)] flex gap-3">
+        <div className="px-4 pt-4 pb-[max(2rem,calc(env(safe-area-inset-bottom,0px)+1.25rem))] sm:pb-4 border-t border-[var(--border-color)] bg-[var(--bg-surface)] flex gap-3 shrink-0">
           <button
             type="button"
             onClick={onClose}
