@@ -16,6 +16,7 @@ import {
   Copy,
   Check,
   Hash,
+  Share2,
 } from 'lucide-react';
 import { dbService } from '../services/database';
 import { PixModal } from './PixModal';
@@ -136,6 +137,23 @@ export const Perfil = memo(function Perfil({
     } catch {
       alert(`Seu código de amigo: ${friendCode}`);
     }
+  };
+
+  const handleShareFriendCode = async () => {
+    if (!friendCode) return;
+    const shareText = `Me adiciona no RachApp usando meu código de amigo: ${friendCode}`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'Meu código no RachApp',
+          text: shareText,
+        });
+        return;
+      } catch {
+        // Usuário cancelou ou share falhou; tenta copiar
+      }
+    }
+    await handleCopyFriendCode();
   };
 
   const handleSaveAvatar = async (croppedDataUrl: string) => {
@@ -292,48 +310,68 @@ export const Perfil = memo(function Perfil({
         </h2>
         {email && <p className="text-xs text-[var(--text-secondary)] mt-0.5">{email}</p>}
 
-        {/* Código de Amigo */}
-        {friendCode && (
-          <div className="mt-3.5 inline-flex items-center gap-2 bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-xl px-3.5 py-2">
-            <Hash size={14} strokeWidth={2.2} className="text-[var(--primary)] shrink-0" />
-            <div className="text-left">
-              <span className="text-[10px] uppercase tracking-wider font-semibold text-[var(--text-secondary)] block leading-none">
-                Código de Amigo
-              </span>
-              <span className="text-sm font-mono font-bold text-[var(--text-primary)] tracking-wider">
-                {friendCode}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleCopyFriendCode}
-              className="ml-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1 transition-all active:scale-95"
-              title="Copiar seu código de amigo"
-            >
-              {copiedCode ? (
-                <>
-                  <Check size={13} strokeWidth={2.5} />
-                  <span>Copiado!</span>
-                </>
-              ) : (
-                <>
-                  <Copy size={13} strokeWidth={2} />
-                  <span>Copiar</span>
-                </>
-              )}
-            </button>
-          </div>
-        )}
+        {/* Área estruturada de Código de Amigo e QR Code Pix */}
+        {(friendCode || pix) && (
+          <div className="w-full mt-5 pt-4 border-t border-[var(--border-color)] space-y-2.5 text-left">
+            {friendCode && (
+              <div className="w-full rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] px-3.5 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] flex items-center justify-center shrink-0">
+                    <Hash size={17} strokeWidth={2.2} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-semibold text-[var(--text-secondary)] block leading-tight">
+                      Seu código de amigo
+                    </span>
+                    <span className="text-base font-mono font-bold text-[var(--text-primary)] tracking-[0.14em] block mt-0.5">
+                      {friendCode}
+                    </span>
+                  </div>
+                </div>
 
-        {pix && (
-          <button
-            type="button"
-            onClick={() => setIsPixPreviewOpen(true)}
-            className="mt-3.5 h-10 px-4 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 font-semibold text-xs inline-flex items-center gap-2 transition-all active:scale-95"
-          >
-            <QrCode size={15} strokeWidth={2} />
-            <span>Testar Meu QR Code Pix</span>
-          </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCopyFriendCode}
+                    className="h-9 px-3 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity active:scale-95"
+                    title="Copiar código"
+                  >
+                    {copiedCode ? (
+                      <>
+                        <Check size={13} strokeWidth={2.5} />
+                        <span>Copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={13} strokeWidth={2} />
+                        <span>Copiar</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleShareFriendCode}
+                    aria-label="Compartilhar código de amigo"
+                    title="Compartilhar código"
+                    className="w-9 h-9 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-[var(--primary)] text-[var(--text-secondary)] hover:text-[var(--primary)] flex items-center justify-center transition-colors active:scale-95"
+                  >
+                    <Share2 size={15} strokeWidth={2} />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {pix && (
+              <button
+                type="button"
+                onClick={() => setIsPixPreviewOpen(true)}
+                className="w-full h-11 px-4 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-opacity active:scale-[0.99]"
+              >
+                <QrCode size={16} strokeWidth={2} />
+                <span>Ver meu QR Code Pix</span>
+              </button>
+            )}
+          </div>
         )}
       </section>
 

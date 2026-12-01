@@ -15,15 +15,13 @@ import {
   RefreshCw,
   Phone,
   Hash,
-  Copy,
-  LogIn,
 } from 'lucide-react';
 import { formatPhoneBR, stripCountryCode, phonesMatchBR } from '../utils/phoneFormatter';
 import { getCachedPhoneContacts, requestDeviceContacts } from '../utils/phoneContacts';
 import { FriendCard } from './FriendCard';
 import { FriendDetailsModal } from './FriendDetailsModal';
-import { AddFriendModal } from './AddFriendModal';
-import { AddGroupModal } from './AddGroupModal';
+import { AddFriendModal, type AddFriendMode } from './AddFriendModal';
+import { AddGroupModal, type AddGroupMode } from './AddGroupModal';
 import { GroupDetailsModal } from './GroupDetailsModal';
 import { ImportContactsModal } from './ImportContactsModal';
 import { TopBar } from './TopBar';
@@ -57,14 +55,6 @@ export const Amigos = memo(function Amigos({
   const [filtroGrupos, setFiltroGrupos] = useState<'todos' | 'meus' | 'convites'>('todos');
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
-  const [myFriendCode, setMyFriendCode] = useState<string>('');
-  const [copiedMyCode, setCopiedMyCode] = useState(false);
-
-  const [friendCodeInput, setFriendCodeInput] = useState('');
-  const [isAddingFriendByCode, setIsAddingFriendByCode] = useState(false);
-  const [groupCodeInput, setGroupCodeInput] = useState('');
-  const [isJoiningGroupByCode, setIsJoiningGroupByCode] = useState(false);
-  const [codeFeedback, setCodeFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [amigoSelecionado, setAmigoSelecionado] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -79,7 +69,9 @@ export const Amigos = memo(function Amigos({
   const [isSyncingAgenda, setIsSyncingAgenda] = useState(false);
 
   const [isAddFriendOpen, setIsAddFriendOpen] = useState(false);
+  const [addFriendMode, setAddFriendMode] = useState<AddFriendMode>('manual');
   const [isAddGroupOpen, setIsAddGroupOpen] = useState(false);
+  const [addGroupMode, setAddGroupMode] = useState<AddGroupMode>('create');
   const [isImportContactsOpen, setIsImportContactsOpen] = useState(false);
   const [grupoSelecionadoId, setGrupoSelecionadoId] = useState<string | null>(null);
 
@@ -106,7 +98,6 @@ export const Amigos = memo(function Amigos({
         setCurrentUserId(sessionUser.id);
       }
       setMyAvatarUrl(sessionUser?.avatar_url || userSettings?.avatar_url || null);
-      setMyFriendCode(userSettings?.friend_code || sessionUser?.friend_code || '');
 
       const amigosComValores = dadosAmigos.map((amigo) => {
         const valorDevido = Number(amigo.dividaNumerica || 0);
@@ -502,38 +493,59 @@ export const Amigos = memo(function Amigos({
           </div>
         </div>
 
-        {/* Barra de Busca Dinâmica (48px height, 12px radius) */}
-        <div className="h-12 bg-[var(--bg-surface)] rounded-xl flex items-center px-4 text-[var(--text-secondary)] border border-[var(--border-color)] focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary)]/15 transition-all shadow-sm">
-          <Search size={18} strokeWidth={2} className="mr-3 shrink-0" />
-          <input
-            type="text"
-            placeholder={
-              subTab === 'amigos'
-                ? 'Buscar amigos por nome ou telefone...'
-                : 'Buscar grupos por nome ou participante...'
-            }
-            value={subTab === 'amigos' ? buscaAmigos : buscaGrupos}
-            onChange={(e) => {
+        {/* Barra de Busca + Botão Compacto de Código (mesmo padrão limpo da aba Rachas) */}
+        <div className="flex items-center gap-2">
+          <div className="flex-1 min-w-0 h-11 bg-[var(--bg-surface)] rounded-xl flex items-center px-3.5 text-[var(--text-secondary)] border border-[var(--border-color)] focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary-focus-ring)] transition-colors shadow-sm">
+            <Search size={17} strokeWidth={2} className="mr-2.5 shrink-0" />
+            <input
+              type="text"
+              placeholder={
+                subTab === 'amigos'
+                  ? 'Buscar amigo por nome ou telefone...'
+                  : 'Buscar grupo por nome ou membro...'
+              }
+              value={subTab === 'amigos' ? buscaAmigos : buscaGrupos}
+              onChange={(e) => {
+                if (subTab === 'amigos') {
+                  setBuscaAmigos(e.target.value);
+                } else {
+                  setBuscaGrupos(e.target.value);
+                }
+              }}
+              className="bg-transparent w-full min-w-0 outline-none text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] text-sm"
+            />
+            {(subTab === 'amigos' ? buscaAmigos : buscaGrupos) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (subTab === 'amigos') setBuscaAmigos('');
+                  else setBuscaGrupos('');
+                }}
+                aria-label="Limpar busca"
+                className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-1 rounded-full transition-colors ml-1 shrink-0"
+              >
+                <X size={15} strokeWidth={2} />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
               if (subTab === 'amigos') {
-                setBuscaAmigos(e.target.value);
+                setAddFriendMode('code');
+                setIsAddFriendOpen(true);
               } else {
-                setBuscaGrupos(e.target.value);
+                setAddGroupMode('join');
+                setIsAddGroupOpen(true);
               }
             }}
-            className="bg-transparent w-full outline-none text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] text-sm"
-          />
-          {(subTab === 'amigos' ? buscaAmigos : buscaGrupos) && (
-            <button
-              type="button"
-              onClick={() => {
-                if (subTab === 'amigos') setBuscaAmigos('');
-                else setBuscaGrupos('');
-              }}
-              className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-1 rounded-full transition-colors ml-1"
-            >
-              <X size={16} strokeWidth={2} />
-            </button>
-          )}
+            title={subTab === 'amigos' ? 'Adicionar amigo por código' : 'Entrar em grupo por código'}
+            className="h-11 px-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-[var(--primary)] text-[var(--text-primary)] text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors active:scale-95 shrink-0"
+          >
+            <Hash size={15} strokeWidth={2.2} className="text-[var(--primary)] shrink-0" />
+            <span>Código</span>
+          </button>
         </div>
 
         {/* Chips de Filtros Rápidos */}
@@ -649,99 +661,6 @@ export const Amigos = memo(function Amigos({
         {subTab === 'amigos' ? (
           /* PAINEL AMIGOS */
           <div className="w-full space-y-5">
-            {/* CARD RÁPIDO: CÓDIGO DE AMIGO */}
-            <section className="ds-card p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <Hash size={16} strokeWidth={2.2} className="text-[var(--primary)] shrink-0" />
-                  <span className="text-xs font-display font-bold text-[var(--text-primary)] uppercase tracking-wider">
-                    Código de Amigo
-                  </span>
-                </div>
-                {myFriendCode && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(myFriendCode);
-                        setCopiedMyCode(true);
-                        setTimeout(() => setCopiedMyCode(false), 2000);
-                      } catch {
-                        alert(`Seu código: ${myFriendCode}`);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--primary-light)] text-[var(--primary)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all"
-                    title="Copiar meu código de amigo"
-                  >
-                    <span className="text-[var(--text-secondary)] font-normal">Meu código:</span>
-                    <span className="font-mono font-bold tracking-wider">{myFriendCode}</span>
-                    {copiedMyCode ? <Check size={13} strokeWidth={2.5} /> : <Copy size={13} strokeWidth={2} />}
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="h-10 bg-[var(--bg-subtle)] rounded-xl px-3 flex items-center border border-[var(--border-color)] focus-within:border-[var(--primary)] flex-1">
-                  <input
-                    type="text"
-                    placeholder="Digitar código de um amigo (ex: R7K9M2)..."
-                    value={friendCodeInput}
-                    onChange={(e) => {
-                      setCodeFeedback(null);
-                      setFriendCodeInput(e.target.value.toUpperCase());
-                    }}
-                    maxLength={10}
-                    className="bg-transparent w-full outline-none text-xs font-mono uppercase tracking-wider text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal"
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={isAddingFriendByCode || !friendCodeInput.trim()}
-                  onClick={async () => {
-                    const clean = friendCodeInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    if (!clean) return;
-                    setIsAddingFriendByCode(true);
-                    setCodeFeedback(null);
-                    try {
-                      const added = await dbService.amigos.addByCode(clean);
-                      setFriendCodeInput('');
-                      setCodeFeedback({
-                        type: 'success',
-                        text: `${added.nome || 'Amigo'} adicionado com sucesso!`,
-                      });
-                      await carregarDados(false);
-                      onDataChange?.();
-                    } catch (err: any) {
-                      setCodeFeedback({
-                        type: 'error',
-                        text: err?.response?.data?.error || err?.message || 'Código inválido.',
-                      });
-                    } finally {
-                      setIsAddingFriendByCode(false);
-                    }
-                  }}
-                  className="h-10 px-3.5 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-50 shrink-0"
-                >
-                  {isAddingFriendByCode ? (
-                    <LoaderCircle size={14} strokeWidth={2} className="animate-spin" />
-                  ) : (
-                    <UserPlus size={14} strokeWidth={2} />
-                  )}
-                  <span>Adicionar</span>
-                </button>
-              </div>
-
-              {codeFeedback && subTab === 'amigos' && (
-                <p
-                  className={`text-xs font-medium ${
-                    codeFeedback.type === 'success' ? 'text-[#10B981]' : 'text-[#F43F5E]'
-                  }`}
-                >
-                  {codeFeedback.text}
-                </p>
-              )}
-            </section>
-
             {/* SOLICITAÇÕES DE AMIZADE PENDENTES */}
             {solicitacoesAmizade.length > 0 && (
               <section className="ds-card p-4 border-[#F59E0B]/40 space-y-3">
@@ -946,8 +865,8 @@ export const Amigos = memo(function Amigos({
                   className="text-xs font-semibold text-[var(--primary)] hover:underline flex items-center gap-1.5 shrink-0 disabled:opacity-50"
                 >
                   <RefreshCw size={13} strokeWidth={2} className={isSyncingAgenda ? 'animate-spin' : ''} />
-                  <span className="hidden xs:inline">Sincronizar agenda</span>
-                  <span className="xs:hidden">Sincronizar</span>
+                  <span className="hidden sm:inline">Sincronizar agenda</span>
+                  <span className="sm:hidden">Sincronizar</span>
                 </button>
               </div>
 
@@ -1059,80 +978,6 @@ export const Amigos = memo(function Amigos({
         ) : (
           /* PAINEL GRUPOS */
           <div className="w-full space-y-4">
-            {/* CARD RÁPIDO: ENTRAR EM GRUPO COM CÓDIGO */}
-            <section className="ds-card p-3.5 space-y-2.5">
-              <div className="flex items-center gap-2">
-                <Hash size={16} strokeWidth={2.2} className="text-[var(--primary)] shrink-0" />
-                <span className="text-xs font-display font-bold text-[var(--text-primary)] uppercase tracking-wider">
-                  Entrar em Grupo com Código
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="h-10 bg-[var(--bg-subtle)] rounded-xl px-3 flex items-center border border-[var(--border-color)] focus-within:border-[var(--primary)] flex-1">
-                  <input
-                    type="text"
-                    placeholder="Digitar código do grupo (ex: G4P8X2)..."
-                    value={groupCodeInput}
-                    onChange={(e) => {
-                      setCodeFeedback(null);
-                      setGroupCodeInput(e.target.value.toUpperCase());
-                    }}
-                    maxLength={10}
-                    className="bg-transparent w-full outline-none text-xs font-mono uppercase tracking-wider text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal"
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={isJoiningGroupByCode || !groupCodeInput.trim()}
-                  onClick={async () => {
-                    const clean = groupCodeInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    if (!clean) return;
-                    setIsJoiningGroupByCode(true);
-                    setCodeFeedback(null);
-                    try {
-                      const joined = await dbService.grupos.joinByCode(clean);
-                      setGroupCodeInput('');
-                      setCodeFeedback({
-                        type: 'success',
-                        text: `Você entrou no grupo "${joined.name || 'Grupo'}"!`,
-                      });
-                      await carregarDados(false);
-                      onDataChange?.();
-                      if (joined?.id) {
-                        setGrupoSelecionadoId(joined.id);
-                      }
-                    } catch (err: any) {
-                      setCodeFeedback({
-                        type: 'error',
-                        text: err?.response?.data?.error || err?.message || 'Código de grupo inválido.',
-                      });
-                    } finally {
-                      setIsJoiningGroupByCode(false);
-                    }
-                  }}
-                  className="h-10 px-3.5 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-50 shrink-0"
-                >
-                  {isJoiningGroupByCode ? (
-                    <LoaderCircle size={14} strokeWidth={2} className="animate-spin" />
-                  ) : (
-                    <LogIn size={14} strokeWidth={2} />
-                  )}
-                  <span>Entrar</span>
-                </button>
-              </div>
-
-              {codeFeedback && subTab === 'grupos' && (
-                <p
-                  className={`text-xs font-medium ${
-                    codeFeedback.type === 'success' ? 'text-[#10B981]' : 'text-[#F43F5E]'
-                  }`}
-                >
-                  {codeFeedback.text}
-                </p>
-              )}
-            </section>
-
             {/* CONVITES DE GRUPO PENDENTES */}
             {convitesGrupo.length > 0 && (
               <div className="ds-card p-4 border-[#F59E0B]/40 space-y-3">
@@ -1225,16 +1070,34 @@ export const Amigos = memo(function Amigos({
               </div>
 
               {grupos.length === 0 ? (
-                <div className="ds-card p-8 text-center">
-                  <p className="text-[var(--text-secondary)] mb-3">
+                <div className="ds-card p-8 text-center space-y-3">
+                  <p className="text-sm text-[var(--text-secondary)]">
                     Você ainda não faz parte de nenhum grupo.
                   </p>
-                  <button
-                    onClick={() => setIsAddGroupOpen(true)}
-                    className="text-[var(--primary)] font-semibold text-sm hover:underline"
-                  >
-                    + Criar novo grupo
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddGroupMode('create');
+                        setIsAddGroupOpen(true);
+                      }}
+                      className="h-10 px-4 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors active:scale-95"
+                    >
+                      <Users size={14} strokeWidth={2.2} />
+                      <span>Criar grupo</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddGroupMode('join');
+                        setIsAddGroupOpen(true);
+                      }}
+                      className="h-10 px-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] hover:border-[var(--primary)] text-[var(--text-primary)] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors active:scale-95"
+                    >
+                      <Hash size={14} strokeWidth={2.2} className="text-[var(--primary)]" />
+                      <span>Entrar por código</span>
+                    </button>
+                  </div>
                 </div>
               ) : gruposFiltrados.length === 0 ? (
                 <div className="ds-card p-8 text-center space-y-3">
@@ -1396,6 +1259,7 @@ export const Amigos = memo(function Amigos({
 
       <AddFriendModal
         isOpen={isAddFriendOpen}
+        initialMode={addFriendMode}
         onClose={() => setIsAddFriendOpen(false)}
         onSuccess={() => {
           carregarDados();
@@ -1405,6 +1269,7 @@ export const Amigos = memo(function Amigos({
 
       <AddGroupModal
         isOpen={isAddGroupOpen}
+        initialMode={addGroupMode}
         onClose={() => setIsAddGroupOpen(false)}
         onSuccess={() => {
           carregarDados();
