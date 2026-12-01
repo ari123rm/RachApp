@@ -111,25 +111,30 @@ export function ThemeSelectorModal({ isOpen, onClose }: ThemeSelectorModalProps)
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col overflow-hidden animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Temas e aparência"
+      className="fixed inset-0 z-[80] bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col overflow-hidden animate-fade-in"
+    >
       {/* Cabeçalho Fixo da Tela de Temas */}
-      <header className="bg-[var(--bg-surface)]/95 backdrop-blur-md border-b border-[var(--border-color)] px-4 sm:px-6 pt-[max(2.25rem,calc(env(safe-area-inset-top,0px)+0.75rem))] pb-3.5 shrink-0">
+      <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] px-4 sm:px-6 pt-[max(2rem,calc(env(safe-area-inset-top,0px)+0.75rem))] pb-3.5 shrink-0">
         <div className="max-w-lg md:max-w-xl lg:max-w-2xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-primary)] hover:border-[var(--primary)] flex items-center justify-center transition-all active:scale-95 shrink-0"
-              title="Voltar para Configurações"
+              aria-label="Voltar para Configurações"
+              className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-primary)] hover:border-[var(--primary)] flex items-center justify-center transition-colors active:scale-95 shrink-0"
             >
               <ChevronLeft size={20} strokeWidth={2.2} />
             </button>
             <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl font-display font-bold text-[var(--text-primary)] truncate">
-                Temas & Aparência
+              <h1 className="text-lg sm:text-xl font-display font-bold text-[var(--text-primary)] leading-tight">
+                Aparência e tema
               </h1>
-              <p className="text-xs text-[var(--text-secondary)] truncate">
-                {SCALAR_THEMES.length} temas inspirados em Scalar, GitHub, Notion e Catppuccin
+              <p className="text-xs text-[var(--text-secondary)] leading-snug mt-0.5">
+                {SCALAR_THEMES.length} temas claros e escuros disponíveis
               </p>
             </div>
           </div>
