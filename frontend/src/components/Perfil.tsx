@@ -1,5 +1,5 @@
 // src/components/Perfil.tsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, memo } from 'react';
 import {
   User,
   QrCode,
@@ -36,9 +36,10 @@ interface PerfilProps {
   onOpenUpdateModal?: () => void;
   onUpdateDetected?: (info: AppReleaseInfo) => void;
   onOpenNotifications?: () => void;
+  isActive?: boolean;
 }
 
-export function Perfil({
+export const Perfil = memo(function Perfil({
   dataVersion,
   onDataChange,
   onProfileChange,
@@ -46,6 +47,7 @@ export function Perfil({
   onOpenUpdateModal,
   onUpdateDetected,
   onOpenNotifications,
+  isActive = true,
 }: PerfilProps) {
   const { preset: currentPreset } = useTheme();
 
@@ -75,6 +77,11 @@ export function Perfil({
     lastSyncedAt: null,
   });
 
+  const hasLoadedOnceRef = useRef(false);
+  const needsRefreshRef = useRef(false);
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
+
   const carregarPerfil = async () => {
     try {
       const user = await dbService.settings.get();
@@ -92,14 +99,32 @@ export function Perfil({
       setSavedDados({ nome: loadedNome, telefone: loadedTel, pix: loadedPix });
     } finally {
       setIsLoading(false);
+      hasLoadedOnceRef.current = true;
+      needsRefreshRef.current = false;
     }
   };
 
   useEffect(() => {
-    carregarPerfil();
-
     const unsub = dbService.sync.subscribe((st) => setSyncStatus(st));
     return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (isActive && !hasLoadedOnceRef.current) {
+      carregarPerfil();
+    } else if (isActive && needsRefreshRef.current) {
+      carregarPerfil();
+    }
+  }, [isActive]);
+
+  useEffect(() => {
+    if (dataVersion !== undefined && dataVersion > 0) {
+      if (isActiveRef.current && hasLoadedOnceRef.current) {
+        carregarPerfil();
+      } else if (hasLoadedOnceRef.current) {
+        needsRefreshRef.current = true;
+      }
+    }
   }, [dataVersion]);
 
   const handleCopyFriendCode = async () => {
@@ -534,4 +559,4 @@ export function Perfil({
       />
     </div>
   );
-}
+});

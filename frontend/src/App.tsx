@@ -1,5 +1,5 @@
 // src/App.tsx
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Plus, LoaderCircle, Bell, X, Sparkles, RefreshCw, Clock, UserPlus, Users } from 'lucide-react';
 import { BottomNav } from './components/BottomNav';
 import { Home } from './components/Home';
@@ -25,7 +25,7 @@ import {
   unregisterPushNotifications,
   onPushNotificationAction,
 } from './services/api';
-import { closeTopModal, closeAllModals } from './utils/modalBackHandler';
+import { closeTopModal, closeAllModals, hasOpenModal } from './utils/modalBackHandler';
 import { listenForSharedReceipt, clearSharedReceipt } from './utils/receiptShare';
 import type { AppNotification, Corrida, Amigo } from './types';
 
@@ -70,13 +70,18 @@ function App() {
   const [filtroRachasExterno, setFiltroRachasExterno] = useState<
     'tudo' | 'a_pagar' | 'a_receber' | 'quitados'
   >('tudo');
+  const [isSwipeAnimating, setIsSwipeAnimating] = useState(false);
+  const swipeCleanupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSyncedRef = useRef<string | null>(null);
 
-  const handleNavigateToRachas = (filtro: 'tudo' | 'a_pagar' | 'a_receber' | 'quitados') => {
-    setFiltroRachasExterno(filtro);
-    setActiveTab('viagens');
-    tabScrollRefs.current.viagens?.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleNavigateToRachas = useCallback(
+    (filtro: 'tudo' | 'a_pagar' | 'a_receber' | 'quitados') => {
+      setFiltroRachasExterno(filtro);
+      setActiveTab('viagens');
+      tabScrollRefs.current.viagens?.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    []
+  );
 
   const handleOpenRideById = async (rideId: string) => {
     try {
@@ -141,10 +146,10 @@ function App() {
   } | null>(null);
   const isTouchSwipingRef = useRef(false);
 
-  const refreshData = () => {
+  const refreshData = useCallback(() => {
     setDataVersion((prev) => prev + 1);
     window.dispatchEvent(new CustomEvent('rachapp:notifications-updated'));
-  };
+  }, []);
 
   // Inicializa o banco SQLite local e verifica se há sessão ativa
   useEffect(() => {
@@ -321,20 +326,41 @@ function App() {
 
   const tabIndex = Math.max(0, TABS.indexOf(activeTab as any));
 
-  // Sincroniza posição da trilha quando activeTab muda (inclusive ao clicar na BottomNav)
+  const isAnyModalCurrentlyOpen = useCallback(() => {
+    return (
+      hasOpenModal() ||
+      isRideModalOpen ||
+      isFriendModalOpen ||
+      isGroupModalOpen ||
+      isNotificationModalOpen ||
+      isUpdateModalOpen ||
+      Boolean(incomingSharedReceipt) ||
+      Boolean(selectedRideForModal)
+    );
+  }, [
+    isRideModalOpen,
+    isFriendModalOpen,
+    isGroupModalOpen,
+    isNotificationModalOpen,
+    isUpdateModalOpen,
+    incomingSharedReceipt,
+    selectedRideForModal,
+  ]);
+
+  // Troca de aba via BottomNav é instantânea (sem arrastar 4 telas gigantes pela GPU);
+  // já o arraste com o dedo (swipe) mantém a transição fluida entre abas adjacentes.
   useEffect(() => {
     if (!trackRef.current) return;
     if (isTouchSwipingRef.current) {
-      // Já foi transladado suavemente pelo finishTouchDrag, evita reiniciar o timer de transição
       isTouchSwipingRef.current = false;
       return;
     }
-    trackRef.current.style.willChange = 'transform';
-    trackRef.current.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+    trackRef.current.style.transition = 'none';
+    trackRef.current.style.willChange = 'auto';
     trackRef.current.style.transform = `translate3d(-${tabIndex * 100}%, 0, 0)`;
   }, [tabIndex]);
 
-  // Limpa o estilo de transição e willChange ao concluir para aliviar GPU/VRAM e não bloquear cliques
+  // Limpa o estilo de transição, willChange e visibilidade das abas inativas ao concluir swipe
   useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
@@ -343,26 +369,52 @@ function App() {
       if (e.target === track && e.propertyName === 'transform') {
         track.style.transition = 'none';
         track.style.willChange = 'auto';
+        setIsSwipeAnimating(false);
+        if (swipeCleanupTimerRef.current) {
+          clearTimeout(swipeCleanupTimerRef.current);
+          swipeCleanupTimerRef.current = null;
+        }
       }
     };
 
     track.addEventListener('transitionend', handleTransitionEnd);
     return () => {
       track.removeEventListener('transitionend', handleTransitionEnd);
+      if (swipeCleanupTimerRef.current) {
+        clearTimeout(swipeCleanupTimerRef.current);
+      }
     };
   }, []);
 
-  const handleOpenAddRide = (defaults?: { tag?: string; titulo?: string; groupId?: string }) => {
-    setRideModalDefaults(defaults || null);
-    setIsRideModalOpen(true);
-  };
+  const handleOpenAddRide = useCallback(
+    (defaults?: { tag?: string; titulo?: string; groupId?: string }) => {
+      setRideModalDefaults(defaults || null);
+      setIsRideModalOpen(true);
+    },
+    []
+  );
 
-  const handleCloseAddRide = () => {
+  const handleOpenAddRideDefault = useCallback(() => {
+    handleOpenAddRide();
+  }, [handleOpenAddRide]);
+
+  const handleCloseAddRide = useCallback(() => {
     setIsRideModalOpen(false);
     setRideModalDefaults(null);
-  };
+  }, []);
 
-  const handleFabClick = () => {
+  const handleOpenUpdateModal = useCallback(() => setIsUpdateModalOpen(true), []);
+  const handleOpenNotifications = useCallback(() => setIsNotificationModalOpen(true), []);
+  const handleLogout = useCallback(() => setIsAuthenticated(false), []);
+  const handleUpdateDetected = useCallback(
+    (info: any) => {
+      setUpdateInfo(info);
+      setIsUpdateModalOpen(true);
+    },
+    [setUpdateInfo]
+  );
+
+  const handleFabClick = useCallback(() => {
     if (activeTab === 'amigos') {
       if (amigosSubTab === 'grupos') {
         setIsGroupModalOpen(true);
@@ -372,20 +424,31 @@ function App() {
     } else {
       handleOpenAddRide();
     }
-  };
+  }, [activeTab, amigosSubTab, handleOpenAddRide]);
 
   // Se o usuário clicar no ícone da aba que já está aberta na navbar, rola suavemente para o topo
-  const handleNavTabSelect = (tab: string) => {
-    if (tab === activeTab) {
-      const scrollEl = tabScrollRefs.current[tab];
-      if (scrollEl) {
-        scrollEl.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    setActiveTab(tab);
-  };
+  const handleNavTabSelect = useCallback(
+    (tab: string) => {
+      if (isAnyModalCurrentlyOpen()) return;
+      setIsSwipeAnimating(false);
+      setActiveTab((prev) => {
+        if (tab === prev) {
+          const scrollEl = tabScrollRefs.current[tab];
+          if (scrollEl) {
+            scrollEl.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return prev;
+        }
+        return tab;
+      });
+    },
+    [isAnyModalCurrentlyOpen]
+  );
+
+  const handleNavigateToProfile = useCallback(() => {
+    handleNavTabSelect('perfil');
+  }, [handleNavTabSelect]);
 
   useEffect(() => {
     const onNavigateTab = (e: Event) => {
@@ -415,7 +478,7 @@ function App() {
       window.removeEventListener('rachapp:open-notifications', onOpenNotif);
       window.removeEventListener('rachapp:open-add-ride', onOpenAddRideEvent);
     };
-  }, []);
+  }, [handleOpenAddRide]);
 
   // Atalho de teclado (tecla N) para abrir Novo Racha rapidamente no desktop (Heurística #7)
   useEffect(() => {
@@ -433,16 +496,17 @@ function App() {
       ) {
         return;
       }
-      const hasOpenModal = document.querySelector(
+      if (hasOpenModal()) return;
+      const domOpenModal = document.querySelector(
         '.fixed.z-50, .fixed.z-\\[60\\], .fixed.z-\\[70\\], .fixed.z-\\[75\\], .fixed.z-\\[80\\], .fixed.z-\\[90\\]'
       );
-      if (hasOpenModal) return;
+      if (domOpenModal) return;
       e.preventDefault();
       handleOpenAddRide();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isAuthenticated]);
+  }, [isAuthenticated, handleOpenAddRide]);
 
   const PULL_THRESHOLD = 52;
 
@@ -450,6 +514,24 @@ function App() {
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) return;
     if (isPullRefreshing) return;
+
+    // Bloqueia 100% o swipe de abas quando qualquer modal está aberto (inclusive portais em document.body)
+    if (isAnyModalCurrentlyOpen()) {
+      dragRef.current = null;
+      return;
+    }
+    const targetNode = e.target as Node | null;
+    if (targetNode && containerRef.current && !containerRef.current.contains(targetNode)) {
+      dragRef.current = null;
+      return;
+    }
+    if (
+      targetNode instanceof Element &&
+      targetNode.closest('[role="dialog"], .fixed.inset-0')
+    ) {
+      dragRef.current = null;
+      return;
+    }
 
     const scrollContainer = getHorizontalScrollParent(e.target);
     let hasOverflow = false;
@@ -486,6 +568,11 @@ function App() {
   const handleTouchMove = (e: React.TouchEvent) => {
     const drag = dragRef.current;
     if (!drag || !drag.active || e.touches.length !== 1) return;
+
+    if (isAnyModalCurrentlyOpen()) {
+      dragRef.current = null;
+      return;
+    }
 
     const touch = e.touches[0];
     const dx = touch.clientX - drag.startX;
@@ -536,6 +623,7 @@ function App() {
             }
 
             drag.direction = 'horizontal';
+            setIsSwipeAnimating(true);
             if (trackRef.current) {
               trackRef.current.style.willChange = 'transform';
               trackRef.current.style.transition = 'none';
@@ -556,6 +644,7 @@ function App() {
           }
 
           drag.direction = 'horizontal';
+          setIsSwipeAnimating(true);
           if (trackRef.current) {
             trackRef.current.style.willChange = 'transform';
             trackRef.current.style.transition = 'none';
@@ -585,6 +674,7 @@ function App() {
         if (!isTryingOverscroll) {
           // Atingiu o limite do slider: transfere o controle suavemente para a troca de aba
           drag.direction = 'horizontal';
+          setIsSwipeAnimating(true);
           drag.startX = touch.clientX;
           drag.lastX = touch.clientX;
           drag.lastTime = performance.now();
@@ -679,9 +769,21 @@ function App() {
       }
 
       if (trackRef.current) {
-        trackRef.current.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+        trackRef.current.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
         trackRef.current.style.transform = `translate3d(-${nextIndex * 100}%, 0, 0)`;
       }
+
+      if (swipeCleanupTimerRef.current) {
+        clearTimeout(swipeCleanupTimerRef.current);
+      }
+      swipeCleanupTimerRef.current = setTimeout(() => {
+        if (trackRef.current) {
+          trackRef.current.style.transition = 'none';
+          trackRef.current.style.willChange = 'auto';
+        }
+        setIsSwipeAnimating(false);
+        swipeCleanupTimerRef.current = null;
+      }, 260);
 
       if (nextIndex !== drag.startTabIndex) {
         isTouchSwipingRef.current = true;
@@ -833,7 +935,11 @@ function App() {
           {/* TAB 0: HOME */}
           <div
             className={`w-full min-w-full h-full shrink-0 overflow-hidden ${
-              activeTab === 'home' ? 'pointer-events-auto' : 'pointer-events-none'
+              activeTab === 'home'
+                ? 'pointer-events-auto visible'
+                : isSwipeAnimating
+                ? 'pointer-events-none visible'
+                : 'pointer-events-none invisible'
             }`}
           >
             <div
@@ -847,10 +953,10 @@ function App() {
                 dataVersion={dataVersion}
                 onDataChange={refreshData}
                 updateInfo={updateInfo}
-                onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
-                onOpenNotifications={() => setIsNotificationModalOpen(true)}
+                onOpenUpdateModal={handleOpenUpdateModal}
+                onOpenNotifications={handleOpenNotifications}
                 onNavigateToRachas={handleNavigateToRachas}
-                onNavigateToProfile={() => handleNavTabSelect('perfil')}
+                onNavigateToProfile={handleNavigateToProfile}
                 isActive={activeTab === 'home'}
               />
             </div>
@@ -859,7 +965,11 @@ function App() {
           {/* TAB 1: VIAGENS / RACHAS */}
           <div
             className={`w-full min-w-full h-full shrink-0 overflow-hidden ${
-              activeTab === 'viagens' ? 'pointer-events-auto' : 'pointer-events-none'
+              activeTab === 'viagens'
+                ? 'pointer-events-auto visible'
+                : isSwipeAnimating
+                ? 'pointer-events-none visible'
+                : 'pointer-events-none invisible'
             }`}
           >
             <div
@@ -883,7 +993,11 @@ function App() {
           {/* TAB 2: CONTATOS (com Amigos e Grupos internos) */}
           <div
             className={`w-full min-w-full h-full shrink-0 overflow-hidden ${
-              activeTab === 'amigos' ? 'pointer-events-auto' : 'pointer-events-none'
+              activeTab === 'amigos'
+                ? 'pointer-events-auto visible'
+                : isSwipeAnimating
+                ? 'pointer-events-none visible'
+                : 'pointer-events-none invisible'
             }`}
           >
             <div
@@ -906,7 +1020,11 @@ function App() {
           {/* TAB 3: PERFIL */}
           <div
             className={`w-full min-w-full h-full shrink-0 overflow-hidden ${
-              activeTab === 'perfil' ? 'pointer-events-auto' : 'pointer-events-none'
+              activeTab === 'perfil'
+                ? 'pointer-events-auto visible'
+                : isSwipeAnimating
+                ? 'pointer-events-none visible'
+                : 'pointer-events-none invisible'
             }`}
           >
             <div
@@ -918,15 +1036,13 @@ function App() {
             >
               <Perfil
                 dataVersion={dataVersion}
-                onDataChange={() => setIsAuthenticated(false)}
+                onDataChange={handleLogout}
                 onProfileChange={refreshData}
                 updateInfo={updateInfo}
-                onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
-                onUpdateDetected={(info) => {
-                  setUpdateInfo(info);
-                  setIsUpdateModalOpen(true);
-                }}
-                onOpenNotifications={() => setIsNotificationModalOpen(true)}
+                onOpenUpdateModal={handleOpenUpdateModal}
+                onUpdateDetected={handleUpdateDetected}
+                onOpenNotifications={handleOpenNotifications}
+                isActive={activeTab === 'perfil'}
               />
             </div>
           </div>
@@ -936,7 +1052,7 @@ function App() {
       <BottomNav
         activeTab={activeTab}
         setActiveTab={handleNavTabSelect}
-        onAddRide={() => handleOpenAddRide()}
+        onAddRide={handleOpenAddRideDefault}
       />
 
       {/* FAB contextual apenas na aba Contatos (Adicionar Amigo / Novo Grupo); Novo Racha agora fica centralizado na BottomNav em todas as telas */}

@@ -1,5 +1,5 @@
 // src/components/Viagens.tsx
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, memo } from 'react';
 import { RideCard, formatRideDateHeader, getCategoryIcon } from './RideCard';
 import { RideDetailsModal } from './RideDetailsModal';
 import { TopBar } from './TopBar';
@@ -47,7 +47,7 @@ interface ViagensProps {
   isActive?: boolean;
 }
 
-export function Viagens({
+export const Viagens = memo(function Viagens({
   onDataChange,
   dataVersion,
   filtroExterno,
@@ -1015,4 +1015,4 @@ export function Viagens({
       />
     </div>
   );
-}
+});

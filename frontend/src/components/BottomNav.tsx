@@ -1,4 +1,5 @@
 // src/components/BottomNav.tsx
+import { memo } from 'react';
 import { Home, ListOrdered, Users, User, Plus } from 'lucide-react';
 
 interface BottomNavProps {
@@ -7,7 +8,7 @@ interface BottomNavProps {
   onAddRide: () => void;
 }
 
-export function BottomNav({ activeTab, setActiveTab, onAddRide }: BottomNavProps) {
+export const BottomNav = memo(function BottomNav({ activeTab, setActiveTab, onAddRide }: BottomNavProps) {
   const leftItems = [
     { id: 'home', label: 'Início', icon: Home },
     { id: 'viagens', label: 'Rachas', icon: ListOrdered },
@@ -78,4 +79,4 @@ export function BottomNav({ activeTab, setActiveTab, onAddRide }: BottomNavProps
       </div>
     </nav>
   );
-}
+});

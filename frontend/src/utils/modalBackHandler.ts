@@ -4,6 +4,10 @@ type CloseFn = () => void;
 
 const modalCloseStack: Array<{ id: symbol; close: CloseFn }> = [];
 
+export function hasOpenModal(): boolean {
+  return modalCloseStack.length > 0;
+}
+
 export function closeTopModal(): boolean {
   if (modalCloseStack.length === 0) return false;
   const top = modalCloseStack[modalCloseStack.length - 1];

@@ -1,5 +1,5 @@
 // src/components/Home.tsx
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, memo } from 'react';
 import {
   LoaderCircle,
   TrendingUp,
@@ -32,7 +32,7 @@ function formatarMesAno(ym: string, ymAtual?: string): string {
   return `${nomeCapitalizado} ${ano}${sufixoAtual}`;
 }
 
-export function Home({
+export const Home = memo(function Home({
   onDataChange,
   dataVersion,
   updateInfo,
@@ -559,4 +559,4 @@ export function Home({
       />
     </div>
   );
-}
+});

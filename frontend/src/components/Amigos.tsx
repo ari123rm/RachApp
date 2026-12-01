@@ -1,5 +1,5 @@
 // src/components/Amigos.tsx
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, memo } from 'react';
 import {
   Search,
   Star,
@@ -32,7 +32,7 @@ import moneyConverter from '../utils/moneyConverter';
 import { getAvatarColor } from '../utils/avatarColor';
 import type { Grupo } from '../types';
 
-export function Amigos({
+export const Amigos = memo(function Amigos({
   onDataChange,
   dataVersion,
   subTab: externalSubTab,
@@ -94,27 +94,12 @@ export function Amigos({
       setIsLoading(true);
     }
     try {
-      const cachedPhoneContacts = getCachedPhoneContacts().map((c) => ({
-        name: c.name,
-        phone: c.cleanPhone || c.phone,
-      }));
-
-      const [
-        sessionUser,
-        userSettings,
-        dadosAmigos,
-        dadosGrupos,
-        dadosSolicitacoes,
-        dadosConvites,
-        dadosUsuariosComConta,
-      ] = await Promise.all([
+      // 1. Dados locais do SQLite primeiro (instantâneo, sem travar aguardando rede)
+      const [sessionUser, userSettings, dadosAmigos, dadosGrupos] = await Promise.all([
         dbService.auth.getSessionUser(),
         dbService.settings.get(),
         dbService.amigos.getAll(),
         dbService.grupos.getAll(),
-        dbService.amigos.getPendingRequests(),
-        dbService.grupos.getPendingInvitations(),
-        dbService.amigos.discoverRegisteredUsers(cachedPhoneContacts),
       ]);
 
       if (sessionUser?.id) {
@@ -123,35 +108,43 @@ export function Amigos({
       setMyAvatarUrl(sessionUser?.avatar_url || userSettings?.avatar_url || null);
       setMyFriendCode(userSettings?.friend_code || sessionUser?.friend_code || '');
 
-      const amigosComValores = await Promise.all(
-        dadosAmigos.map(async (amigo) => {
-          const valorDevido =
-            amigo.dividaNumerica !== undefined
-              ? amigo.dividaNumerica
-              : await dbService.financeiro.calcularDividaDoAmigo(amigo.id);
-          const dividaFormatada = moneyConverter(valorDevido);
-
-          return {
-            ...amigo,
-            nome: amigo.nome || amigo.name || 'Amigo',
-            cor: amigo.cor || amigo.color || 'bg-teal-600',
-            favorito: amigo.favorito ?? amigo.is_favorite ?? false,
-            has_account: amigo.has_account ?? amigo.is_registered ?? false,
-            divida: dividaFormatada,
-            dividaNumerica: valorDevido,
-            voceDeveNumerico: Number(amigo.voceDeveNumerico || 0),
-          };
-        })
-      );
+      const amigosComValores = dadosAmigos.map((amigo) => {
+        const valorDevido = Number(amigo.dividaNumerica || 0);
+        return {
+          ...amigo,
+          nome: amigo.nome || amigo.name || 'Amigo',
+          cor: amigo.cor || amigo.color || 'bg-teal-600',
+          favorito: amigo.favorito ?? amigo.is_favorite ?? false,
+          has_account: amigo.has_account ?? amigo.is_registered ?? false,
+          divida: moneyConverter(valorDevido),
+          dividaNumerica: valorDevido,
+          voceDeveNumerico: Number(amigo.voceDeveNumerico || 0),
+        };
+      });
 
       setAmigos(amigosComValores);
       setGrupos(dadosGrupos);
-      setSolicitacoesAmizade(dadosSolicitacoes);
-      setConvitesGrupo(dadosConvites);
-      setUsuariosComConta(dadosUsuariosComConta);
+      setIsLoading(false);
+      isFirstLoadRef.current = false;
+      hasLoadedOnceRef.current = true;
+      needsRefreshRef.current = false;
+
+      // 2. Chamadas remotas em segundo plano sem bloquear a renderização da aba
+      const cachedPhoneContacts = getCachedPhoneContacts().map((c) => ({
+        name: c.name,
+        phone: c.cleanPhone || c.phone,
+      }));
+      Promise.all([
+        dbService.amigos.getPendingRequests().catch(() => null),
+        dbService.grupos.getPendingInvitations().catch(() => null),
+        dbService.amigos.discoverRegisteredUsers(cachedPhoneContacts).catch(() => null),
+      ]).then(([dadosSolicitacoes, dadosConvites, dadosUsuariosComConta]) => {
+        if (dadosSolicitacoes) setSolicitacoesAmizade(dadosSolicitacoes);
+        if (dadosConvites) setConvitesGrupo(dadosConvites);
+        if (dadosUsuariosComConta) setUsuariosComConta(dadosUsuariosComConta);
+      });
     } catch (error) {
       console.error('Erro ao buscar amigos e grupos:', error);
-    } finally {
       setIsLoading(false);
       isFirstLoadRef.current = false;
       hasLoadedOnceRef.current = true;
@@ -1443,4 +1436,4 @@ export function Amigos({
       />
     </div>
   );
-}
+});
