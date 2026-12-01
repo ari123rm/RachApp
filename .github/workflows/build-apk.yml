@@ -155,6 +155,16 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Cache do Gradle (evita rate limit 429 no Maven Central)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: |
+            gradle-android-${{ runner.os }}-
+
       - name: Aceitar Licenças do Android SDK
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
@@ -271,11 +281,30 @@ jobs:
           sed -i "s/versionName \"[^\"]*\"/versionName \"${VERSION_NAME}\"/g" android/app/build.gradle
           echo "✅ Versão do APK definida para versionName=${VERSION_NAME} (versionCode=${VERSION_CODE})"
 
+      - name: Configurar mirror Google Maven Central (evita HTTP 429)
+        run: |
+          find android -maxdepth 3 \( -name "build.gradle" -o -name "settings.gradle" \) | while read -r gradle_file; do
+            if grep -q "mavenCentral()" "$gradle_file" && ! grep -q "maven-central.storage-download.googleapis.com" "$gradle_file"; then
+              sed -i 's|mavenCentral()|maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        mavenCentral()|g' "$gradle_file"
+              echo "✅ Mirror Maven Central adicionado em ${gradle_file}"
+            fi
+          done
+
       - name: Compilar APK Release via Gradle
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleRelease --no-daemon
+          for attempt in 1 2; do
+            echo "Tentativa ${attempt} de build Gradle..."
+            if ./gradlew assembleRelease --no-daemon; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 2 ]; then
+              echo "Build falhou (possível erro transitório de rede). Aguardando 15s para tentar novamente..."
+              sleep 15
+            fi
+          done
+          exit 1
 
       - name: Alinhar e Assinar APK com Keystore Fixa
         run: |
