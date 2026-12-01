@@ -316,10 +316,10 @@ function AddGroupFlowContent({
         {/* ==============================================================
             1. CABEÇALHO FIXO FULL-SCREEN
            ============================================================== */}
-        <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 px-4 sm:px-6 shrink-0">
+        <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] pt-[max(2rem,calc(env(safe-area-inset-top,0px)+0.75rem))] pb-3 px-4 sm:px-6 shrink-0">
           <div className="max-w-xl mx-auto w-full space-y-3">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={handleHardwareBack}
@@ -333,13 +333,13 @@ function AddGroupFlowContent({
                   )}
                 </button>
 
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] leading-none">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] leading-snug">
                     {headerKicker}
                   </p>
                   <h2
                     id="add-group-flow-title"
-                    className="font-display font-bold text-base sm:text-lg text-[var(--text-primary)] leading-tight mt-0.5"
+                    className="font-display font-bold text-base sm:text-lg text-[var(--text-primary)] leading-tight mt-0.5 break-words"
                   >
                     {headerTitle}
                   </h2>
@@ -367,13 +367,13 @@ function AddGroupFlowContent({
                     setErro('');
                     setMode('create');
                   }}
-                  className={`h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  className={`h-9 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                     mode === 'create'
                       ? 'bg-[var(--primary)] text-white shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <Users size={13} strokeWidth={2.2} />
+                  <Users size={13} strokeWidth={2.2} className="shrink-0" />
                   <span>Criar grupo</span>
                 </button>
                 <button
@@ -382,13 +382,13 @@ function AddGroupFlowContent({
                     setErro('');
                     setMode('join');
                   }}
-                  className={`h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  className={`h-9 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                     mode === 'join'
                       ? 'bg-[var(--primary)] text-white shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <Hash size={13} strokeWidth={2.2} />
+                  <Hash size={13} strokeWidth={2.2} className="shrink-0" />
                   <span>Entrar por código</span>
                 </button>
               </div>
@@ -413,7 +413,7 @@ function AddGroupFlowContent({
                       type="button"
                       disabled={!canJump}
                       onClick={() => handleGoToStep(s.index)}
-                      className={`flex flex-col items-start gap-1.5 rounded-xl px-2 py-1.5 text-left transition-colors ${
+                      className={`flex flex-col items-start gap-1.5 rounded-xl px-1.5 py-1.5 text-left transition-colors ${
                         canJump ? 'cursor-pointer' : 'cursor-default opacity-50'
                       }`}
                     >
@@ -427,7 +427,7 @@ function AddGroupFlowContent({
                         }`}
                       />
                       <span
-                        className={`text-[11px] font-semibold leading-none flex items-center gap-1 ${
+                        className={`text-[11px] font-semibold leading-none flex items-center gap-1 whitespace-nowrap ${
                           isActive
                             ? 'text-[var(--primary)]'
                             : isCompleted
@@ -495,7 +495,7 @@ function AddGroupFlowContent({
                         }
                       }}
                       maxLength={10}
-                      className="bg-transparent w-full text-center outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-2xl font-mono font-bold uppercase tracking-[0.24em]"
+                      className="input-display bg-transparent w-full text-center outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-2xl font-mono font-bold uppercase tracking-[0.24em]"
                     />
                     {groupCodeInput && (
                       <button
@@ -516,12 +516,12 @@ function AddGroupFlowContent({
                  ------------------------------------------------------------ */
               <div className="space-y-4 animate-fade-in">
                 <section className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl p-4 space-y-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] whitespace-nowrap">
                         Participantes
                       </span>
-                      <span className="text-[11px] bg-[var(--primary-light)] text-[var(--primary)] font-bold px-2 py-0.5 rounded-full">
+                      <span className="text-[11px] bg-[var(--primary-light)] text-[var(--primary)] font-bold px-2 py-0.5 rounded-full whitespace-nowrap">
                         {totalPessoas} {totalPessoas === 1 ? 'pessoa' : 'pessoas'}
                       </span>
                     </div>
@@ -530,16 +530,16 @@ function AddGroupFlowContent({
                       <button
                         type="button"
                         onClick={() => setIsAddFriendOpen(true)}
-                        className="h-8 px-2.5 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1 transition-opacity"
+                        className="h-8 px-2.5 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1 transition-opacity whitespace-nowrap"
                       >
-                        <UserPlus size={13} strokeWidth={2.2} />
+                        <UserPlus size={13} strokeWidth={2.2} className="shrink-0" />
                         <span>Novo amigo</span>
                       </button>
                       {selecionados.length > 0 && (
                         <button
                           type="button"
                           onClick={() => setSelecionados([])}
-                          className="text-xs font-semibold text-[#F43F5E] hover:underline"
+                          className="text-xs font-semibold text-[#F43F5E] hover:underline whitespace-nowrap"
                         >
                           Limpar
                         </button>
@@ -660,7 +660,7 @@ function AddGroupFlowContent({
                                 : 'bg-[var(--bg-subtle)] border-[var(--border-color)] hover:border-[var(--primary)]/40'
                             }`}
                           >
-                            <div className="flex items-center gap-3 min-w-0">
+                            <div className="flex items-center gap-3 flex-1 min-w-0">
                               <div
                                 style={
                                   amigo.avatar_url
@@ -679,8 +679,8 @@ function AddGroupFlowContent({
                                   nomeAmigo[0]?.toUpperCase()
                                 )}
                               </div>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
                                   <span className="font-display font-semibold text-sm text-[var(--text-primary)] truncate">
                                     {nomeAmigo}
                                   </span>
@@ -693,7 +693,7 @@ function AddGroupFlowContent({
                                   )}
                                 </div>
                                 {telFormatado && (
-                                  <span className="text-[11px] text-[var(--text-secondary)] block">
+                                  <span className="text-[11px] text-[var(--text-secondary)] block truncate">
                                     {telFormatado}
                                   </span>
                                 )}
@@ -716,7 +716,7 @@ function AddGroupFlowContent({
                   )}
                 </section>
 
-                <p className="text-center text-xs text-[var(--text-secondary)] px-2">
+                <p className="text-center text-xs text-[var(--text-secondary)] px-2 leading-relaxed">
                   Você pode avançar agora e adicionar ou convidar mais pessoas depois.
                 </p>
               </div>
@@ -764,11 +764,11 @@ function AddGroupFlowContent({
                   </div>
 
                   {canEditIcon ? (
-                    <div className="flex items-center gap-3 pt-1">
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => setIsAvatarModalOpen(true)}
-                        className="h-9 px-3.5 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity"
+                        className="h-9 px-3.5 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
                       >
                         <Camera size={14} strokeWidth={2} />
                         <span>{avatarUrl ? 'Alterar imagem' : 'Escolher imagem'}</span>
@@ -777,7 +777,7 @@ function AddGroupFlowContent({
                         <button
                           type="button"
                           onClick={() => setAvatarUrl(null)}
-                          className="h-9 px-3 rounded-xl bg-[var(--rose-bg)] text-[var(--rose-text)] text-xs font-semibold inline-flex items-center gap-1.5"
+                          className="h-9 px-3 rounded-xl bg-[var(--rose-bg)] text-[var(--rose-text)] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                         >
                           <Trash2 size={14} strokeWidth={2} />
                           <span>Remover</span>
@@ -793,14 +793,14 @@ function AddGroupFlowContent({
 
                 {/* Bloco Nome do Grupo */}
                 <section className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl p-4 space-y-3">
-                  <div className="flex justify-between items-center">
+                  <div className="flex justify-between items-center gap-2">
                     <label
                       htmlFor="add-group-name-input"
                       className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]"
                     >
                       Nome do grupo
                     </label>
-                    <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                    <span className="text-[11px] text-[var(--text-secondary)] tabular-nums shrink-0">
                       {nome.length}/30
                     </span>
                   </div>
@@ -876,8 +876,8 @@ function AddGroupFlowContent({
               <div className="space-y-4 animate-fade-in">
                 <section className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-3xl overflow-hidden shadow-xs">
                   {/* Topo com identidade do grupo */}
-                  <div className="p-5 flex items-center justify-between gap-3 border-b border-[var(--border-color)]">
-                    <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="p-5 flex items-start justify-between gap-3 border-b border-[var(--border-color)]">
+                    <div className="flex items-center gap-3.5 flex-1 min-w-0">
                       <div
                         style={avatarUrl ? undefined : { backgroundColor: previewColor }}
                         className="w-16 h-16 rounded-full overflow-hidden flex items-center justify-center font-display font-bold text-white text-2xl shrink-0 border-2 border-[var(--bg-subtle)] shadow-xs"
@@ -892,8 +892,8 @@ function AddGroupFlowContent({
                           nome.trim()[0]?.toUpperCase() || <Users size={26} />
                         )}
                       </div>
-                      <div className="min-w-0">
-                        <h3 className="font-display font-bold text-xl text-[var(--text-primary)] leading-tight">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-display font-bold text-xl text-[var(--text-primary)] leading-tight break-words">
                           {nome.trim()}
                         </h3>
                         <p className="text-xs text-[var(--text-secondary)] mt-1">
@@ -905,7 +905,7 @@ function AddGroupFlowContent({
                     <button
                       type="button"
                       onClick={() => setStep(1)}
-                      className="text-xs font-semibold text-[var(--primary)] hover:underline shrink-0"
+                      className="text-xs font-semibold text-[var(--primary)] hover:underline shrink-0 whitespace-nowrap"
                     >
                       Editar
                     </button>
@@ -913,14 +913,14 @@ function AddGroupFlowContent({
 
                   {/* Lista de participantes */}
                   <div className="p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] whitespace-nowrap">
                         Participantes ({totalPessoas})
                       </span>
                       <button
                         type="button"
                         onClick={() => setStep(0)}
-                        className="text-xs font-semibold text-[var(--primary)] hover:underline"
+                        className="text-xs font-semibold text-[var(--primary)] hover:underline whitespace-nowrap"
                       >
                         Alterar pessoas
                       </button>
@@ -929,7 +929,7 @@ function AddGroupFlowContent({
                     <div className="space-y-2">
                       {/* Você */}
                       <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)]">
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-2.5 flex-1 min-w-0">
                           <div className="w-9 h-9 rounded-full overflow-hidden bg-[var(--primary)] text-white text-xs font-bold flex items-center justify-center shrink-0">
                             {myAvatarUrl ? (
                               <img
@@ -941,11 +941,11 @@ function AddGroupFlowContent({
                               'V'
                             )}
                           </div>
-                          <span className="text-sm font-semibold text-[var(--text-primary)]">
+                          <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
                             Você
                           </span>
                         </div>
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[var(--primary-light)] text-[var(--primary)]">
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[var(--primary-light)] text-[var(--primary)] shrink-0 whitespace-nowrap">
                           Criador
                         </span>
                       </div>
@@ -958,7 +958,7 @@ function AddGroupFlowContent({
                             key={`preview-member-${amigo.id}`}
                             className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)]"
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="flex items-center gap-2.5 flex-1 min-w-0">
                               <div
                                 style={
                                   amigo.avatar_url
@@ -977,7 +977,7 @@ function AddGroupFlowContent({
                                   nomeAmigo[0]?.toUpperCase()
                                 )}
                               </div>
-                              <div className="flex items-center gap-1.5 min-w-0">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                 <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
                                   {nomeAmigo}
                                 </span>
@@ -1052,7 +1052,7 @@ function AddGroupFlowContent({
                   <button
                     type="button"
                     onClick={handleHardwareBack}
-                    className="h-12 px-4 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-primary)] font-semibold text-sm inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] shrink-0"
+                    className="h-12 px-4 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-primary)] font-semibold text-sm inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] shrink-0 whitespace-nowrap"
                   >
                     <ArrowLeft size={16} strokeWidth={2.2} />
                     <span>Voltar</span>
@@ -1063,33 +1063,35 @@ function AddGroupFlowContent({
                   <button
                     type="button"
                     onClick={handleGoNext}
-                    className="flex-1 h-12 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white font-display font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98]"
+                    className="flex-1 min-w-0 h-12 px-4 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white font-display font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98]"
                   >
-                    <span>
+                    <span className="truncate">
                       {step === 0
                         ? selecionados.length > 0
-                          ? `Continuar (${totalPessoas} pessoas)`
+                          ? `Continuar · ${totalPessoas} pessoas`
                           : 'Continuar só comigo'
                         : 'Ver prévia'}
                     </span>
-                    <ArrowRight size={18} strokeWidth={2.2} />
+                    <ArrowRight size={18} strokeWidth={2.2} className="shrink-0" />
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={handleSalvar}
                     disabled={isSaving}
-                    className="flex-1 h-12 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white font-display font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98] disabled:opacity-60"
+                    className="flex-1 min-w-0 h-12 px-4 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white font-display font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98] disabled:opacity-60"
                   >
                     {isSaving ? (
                       <>
-                        <LoaderCircle className="animate-spin" size={18} strokeWidth={2.2} />
+                        <LoaderCircle className="animate-spin shrink-0" size={18} strokeWidth={2.2} />
                         <span>Salvando...</span>
                       </>
                     ) : (
                       <>
-                        <Check size={18} strokeWidth={2.5} />
-                        <span>{isEditing ? 'Salvar alterações' : 'Criar grupo'}</span>
+                        <Check size={18} strokeWidth={2.5} className="shrink-0" />
+                        <span className="truncate">
+                          {isEditing ? 'Salvar alterações' : 'Criar grupo'}
+                        </span>
                       </>
                     )}
                   </button>

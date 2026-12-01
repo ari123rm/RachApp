@@ -425,15 +425,15 @@ h4,
   animation: shakeX 0.32s ease-in-out;
 }
 
-/* Prevent iOS zoom on input focus */
+/* Prevent iOS zoom on small inputs (<16px) without shrinking large display inputs */
 @media (hover: none) and (pointer: coarse) {
-  input[type='text'],
-  input[type='tel'],
-  input[type='password'],
-  input[type='email'],
-  input[type='number'],
-  select,
-  textarea {
+  input[type='text']:not(.input-display),
+  input[type='tel']:not(.input-display),
+  input[type='password']:not(.input-display),
+  input[type='email']:not(.input-display),
+  input[type='number']:not(.input-display),
+  select:not(.input-display),
+  textarea:not(.input-display) {
     font-size: 16px !important;
   }
 }

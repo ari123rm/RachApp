@@ -983,10 +983,10 @@ function AddRideFlowContent({
         {/* ==============================================================
             1. CABEÇALHO FIXO FULL-SCREEN COM STEPPER INTERATIVO
            ============================================================== */}
-        <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 px-4 sm:px-6 shrink-0">
+        <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] pt-[max(2rem,calc(env(safe-area-inset-top,0px)+0.75rem))] pb-3 px-4 sm:px-6 shrink-0">
           <div className="max-w-xl mx-auto w-full space-y-3">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={handleHardwareBack}
@@ -1001,7 +1001,7 @@ function AddRideFlowContent({
                 </button>
 
                 <div className="min-w-0">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] leading-none">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] leading-snug">
                     {isEditing ? 'Editar racha' : 'Novo racha'} · Etapa {step + 1} de 4
                   </p>
                   <h2
@@ -1046,7 +1046,7 @@ function AddRideFlowContent({
                     type="button"
                     disabled={!canJump}
                     onClick={() => handleGoToStep(s.index)}
-                    className={`flex flex-col items-start gap-1.5 rounded-xl px-2 py-1.5 text-left transition-colors ${
+                    className={`flex flex-col items-start gap-1.5 rounded-xl px-1.5 py-1.5 text-left transition-colors ${
                       canJump ? 'cursor-pointer' : 'cursor-default opacity-50'
                     }`}
                   >
@@ -1060,7 +1060,7 @@ function AddRideFlowContent({
                       }`}
                     />
                     <span
-                      className={`text-[11px] font-semibold leading-none flex items-center gap-1 ${
+                      className={`text-[11px] font-semibold leading-none flex items-center gap-1 whitespace-nowrap ${
                         isActive
                           ? 'text-[var(--primary)]'
                           : isCompleted
@@ -1120,8 +1120,8 @@ function AddRideFlowContent({
                     )}
                   </div>
 
-                  <div className="flex items-baseline justify-center gap-2 py-4">
-                    <span className="font-display font-bold text-2xl sm:text-3xl text-[var(--text-secondary)] select-none">
+                  <div className="flex items-baseline justify-center gap-2 py-5">
+                    <span className="font-display font-bold text-3xl sm:text-4xl text-[var(--text-secondary)] select-none shrink-0">
                       R$
                     </span>
                     <input
@@ -1138,8 +1138,8 @@ function AddRideFlowContent({
                           handleGoNext();
                         }
                       }}
-                      style={{ width: `${Math.max(4.5, (valor || '0,00').length + 0.6)}ch` }}
-                      className="bg-transparent max-w-[78%] text-center font-display font-extrabold text-5xl sm:text-6xl tracking-tight text-[var(--text-primary)] outline-none tabular-nums placeholder:text-[var(--text-muted)] leading-none"
+                      style={{ width: `${Math.max(4.5, (valor || '0,00').length + 0.9)}ch` }}
+                      className="input-display bg-transparent min-w-[130px] max-w-[82%] text-center font-display font-extrabold text-[48px] sm:text-[60px] tracking-tight text-[var(--text-primary)] outline-none tabular-nums placeholder:text-[var(--text-muted)] leading-none"
                     />
                   </div>
 
@@ -1153,7 +1153,7 @@ function AddRideFlowContent({
                         key={inc}
                         type="button"
                         onClick={() => handleQuickAmountNudge(inc)}
-                        className="h-9 px-3.5 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-color)] hover:border-[var(--primary)] text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--primary)] tabular-nums transition-colors active:scale-95"
+                        className="h-10 px-4 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-color)] hover:border-[var(--primary)] text-sm font-bold text-[var(--text-primary)] hover:text-[var(--primary)] tabular-nums transition-colors active:scale-95"
                       >
                         +R$ {inc}
                       </button>
@@ -1163,23 +1163,23 @@ function AddRideFlowContent({
 
                 {/* Dica contextual ou resumo caso já existam participantes pré-carregados */}
                 {hasValor && hasParticipantes ? (
-                  <div className="rounded-2xl bg-[var(--primary-light)] border border-[var(--primary)]/20 px-4 py-3 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="rounded-2xl bg-[var(--primary-light)] border border-[var(--primary)]/20 px-4 py-3.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <Sparkles size={16} strokeWidth={2.2} className="text-[var(--primary)] shrink-0" />
-                      <span className="text-xs font-semibold text-[var(--primary)]">
+                      <span className="text-xs sm:text-sm font-semibold text-[var(--primary)]">
                         {splitMode === 'equal'
                           ? `${qtdTotalPessoas} pessoas já selecionadas`
                           : `Divisão personalizada · ${qtdTotalPessoas} pessoas`}
                       </span>
                     </div>
-                    <strong className="text-sm font-display font-bold text-[var(--primary)] tabular-nums shrink-0">
+                    <strong className="text-base font-display font-extrabold text-[var(--primary)] tabular-nums shrink-0">
                       {splitMode === 'equal'
                         ? `R$ ${moneyConverter(valorPorPessoaIgual)} / pessoa`
                         : `Você: R$ ${moneyConverter(selfAmountOwed)}`}
                     </strong>
                   </div>
                 ) : (
-                  <p className="text-center text-xs text-[var(--text-secondary)] leading-relaxed px-2">
+                  <p className="text-center text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed px-2">
                     Na próxima etapa você escolhe quem participou e como dividir esse valor.
                   </p>
                 )}
@@ -1192,18 +1192,18 @@ function AddRideFlowContent({
             {step === 1 && (
               <div className="space-y-4 animate-fade-in">
                 {/* Resumo compacto do valor da Etapa 1 */}
-                <div className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+                <div className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <span className="text-[11px] font-semibold text-[var(--text-secondary)] block">
                       Valor a dividir
                     </span>
-                    <span className="text-lg font-display font-extrabold text-[var(--text-primary)] tabular-nums">
+                    <span className="text-xl sm:text-2xl font-display font-extrabold text-[var(--text-primary)] tabular-nums">
                       R$ {moneyConverter(valorNumerico)}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {hasParticipantes && (
-                      <span className="px-2.5 py-1 rounded-full bg-[var(--primary-light)] text-[var(--primary)] text-xs font-bold tabular-nums">
+                      <span className="px-3 py-1 rounded-full bg-[var(--primary-light)] text-[var(--primary)] text-xs sm:text-sm font-bold tabular-nums whitespace-nowrap">
                         {splitMode === 'equal'
                           ? `R$ ${moneyConverter(valorPorPessoaIgual)}/pessoa`
                           : `${qtdTotalPessoas} pessoas`}
@@ -1212,7 +1212,7 @@ function AddRideFlowContent({
                     <button
                       type="button"
                       onClick={() => setStep(0)}
-                      className="text-xs font-semibold text-[var(--primary)] hover:underline px-1.5 py-1"
+                      className="text-xs font-semibold text-[var(--primary)] hover:underline px-1.5 py-1 whitespace-nowrap"
                     >
                       Alterar
                     </button>
@@ -1221,10 +1221,10 @@ function AddRideFlowContent({
 
                 {/* Bloco 1: Seleção de Grupo e Participantes */}
                 <section className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <UsersRound size={16} strokeWidth={2.2} className="text-[var(--primary)] shrink-0" />
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] whitespace-nowrap">
                         Participantes ({qtdTotalPessoas})
                       </h3>
                     </div>
@@ -1233,7 +1233,7 @@ function AddRideFlowContent({
                       <button
                         type="button"
                         onClick={() => setIsAddFriendOpen(true)}
-                        className="h-7 px-2.5 rounded-lg bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1 transition-opacity"
+                        className="h-8 px-2.5 rounded-lg bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1 transition-opacity whitespace-nowrap"
                       >
                         <UserPlus size={12} strokeWidth={2.2} />
                         <span>Novo amigo</span>
@@ -1252,7 +1252,7 @@ function AddRideFlowContent({
                               inicializarDivisaoIgual(todosIds, valorNumerico);
                             }
                           }}
-                          className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--primary)]"
+                          className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--primary)] whitespace-nowrap"
                         >
                           {selecionados.length === amigosReais.length ? 'Limpar' : 'Todos'}
                         </button>
@@ -1619,11 +1619,11 @@ function AddRideFlowContent({
                       </div>
 
                       {splitMode === 'equal' ? (
-                        <div className="rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] px-3.5 py-2.5 flex items-center justify-between gap-2">
-                          <span className="text-xs text-[var(--text-secondary)]">
+                        <div className="rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] px-3.5 py-3 flex items-center justify-between gap-2">
+                          <span className="text-xs sm:text-sm text-[var(--text-secondary)]">
                             Cada pessoa ({qtdTotalPessoas}x) paga
                           </span>
-                          <strong className="font-display font-bold text-sm text-[var(--primary)] tabular-nums">
+                          <strong className="font-display font-extrabold text-base sm:text-lg text-[var(--primary)] tabular-nums shrink-0">
                             R$ {moneyConverter(valorPorPessoaIgual)}
                           </strong>
                         </div>
@@ -1631,7 +1631,7 @@ function AddRideFlowContent({
                         <div className="space-y-3 pt-1">
                           {/* Barra de fechamento da soma */}
                           <div className="rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] p-3 space-y-2">
-                            <div className="flex items-center justify-between gap-2 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                               <span className="font-semibold text-[var(--text-secondary)]">
                                 {splitMode === 'percent'
                                   ? `Total alocado: ${somaPercentual}% de 100%`
@@ -1643,12 +1643,12 @@ function AddRideFlowContent({
                                 <button
                                   type="button"
                                   onClick={handleAjustarRestanteEmVoce}
-                                  className="text-[11px] font-bold text-[var(--primary)] hover:underline shrink-0"
+                                  className="text-xs font-bold text-[var(--primary)] hover:underline shrink-0"
                                 >
                                   Completar em Você
                                 </button>
                               ) : (
-                                <span className="text-[11px] font-bold text-[var(--emerald-text)] inline-flex items-center gap-1 shrink-0">
+                                <span className="text-xs font-bold text-[var(--emerald-text)] inline-flex items-center gap-1 shrink-0">
                                   <Check size={12} strokeWidth={2.8} />
                                   Fechou
                                 </span>
@@ -1670,8 +1670,8 @@ function AddRideFlowContent({
 
                           {/* Linha de Você */}
                           <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)]">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="w-8 h-8 rounded-full overflow-hidden bg-[var(--primary)] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                            <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                              <div className="w-9 h-9 rounded-full overflow-hidden bg-[var(--primary)] text-white text-xs font-bold flex items-center justify-center shrink-0">
                                 {myAvatarUrl ? (
                                   <img
                                     src={myAvatarUrl}
@@ -1683,18 +1683,18 @@ function AddRideFlowContent({
                                 )}
                               </div>
                               <div className="min-w-0">
-                                <span className="text-xs font-bold text-[var(--text-primary)] block">
+                                <span className="text-sm font-bold text-[var(--text-primary)] block">
                                   Você
                                 </span>
                                 {splitMode === 'percent' && (
-                                  <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                                  <span className="text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
                                     R$ {moneyConverter(selfAmountOwed)}
                                   </span>
                                 )}
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-1.5 bg-[var(--bg-surface)] border border-[var(--border-color)] focus-within:border-[var(--primary)] rounded-xl px-2.5 h-9 w-28 shrink-0">
+                            <div className="flex items-center gap-1.5 bg-[var(--bg-surface)] border border-[var(--border-color)] focus-within:border-[var(--primary)] rounded-xl px-3 h-11 w-32 shrink-0">
                               {splitMode === 'amount' && (
                                 <span className="text-xs font-semibold text-[var(--text-secondary)]">
                                   R$
@@ -1713,7 +1713,7 @@ function AddRideFlowContent({
                                   if (splitMode === 'percent') setSelfPercent(cleaned);
                                   else setSelfAmount(cleaned);
                                 }}
-                                className="bg-transparent w-full text-right text-xs font-bold text-[var(--text-primary)] outline-none tabular-nums"
+                                className="bg-transparent w-full text-right text-base font-bold text-[var(--text-primary)] outline-none tabular-nums"
                               />
                               {splitMode === 'percent' && (
                                 <span className="text-xs font-semibold text-[var(--text-secondary)]">
@@ -1733,14 +1733,14 @@ function AddRideFlowContent({
                                 key={`split-${amigo.id}`}
                                 className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)]"
                               >
-                                <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex items-center gap-2.5 flex-1 min-w-0">
                                   <div
                                     style={
                                       amigo.avatar_url
                                         ? undefined
                                         : { backgroundColor: getAvatarColor(corAmigo) }
                                     }
-                                    className="w-8 h-8 rounded-full overflow-hidden text-white text-xs font-bold flex items-center justify-center shrink-0"
+                                    className="w-9 h-9 rounded-full overflow-hidden text-white text-xs font-bold flex items-center justify-center shrink-0"
                                   >
                                     {amigo.avatar_url ? (
                                       <img
@@ -1753,18 +1753,18 @@ function AddRideFlowContent({
                                     )}
                                   </div>
                                   <div className="min-w-0">
-                                    <span className="text-xs font-semibold text-[var(--text-primary)] truncate block">
+                                    <span className="text-sm font-semibold text-[var(--text-primary)] truncate block">
                                       {nomeAmigo}
                                     </span>
                                     {splitMode === 'percent' && (
-                                      <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                                      <span className="text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
                                         R$ {moneyConverter(owed)}
                                       </span>
                                     )}
                                   </div>
                                 </div>
 
-                                <div className="flex items-center gap-1.5 bg-[var(--bg-surface)] border border-[var(--border-color)] focus-within:border-[var(--primary)] rounded-xl px-2.5 h-9 w-28 shrink-0">
+                                <div className="flex items-center gap-1.5 bg-[var(--bg-surface)] border border-[var(--border-color)] focus-within:border-[var(--primary)] rounded-xl px-3 h-11 w-32 shrink-0">
                                   {splitMode === 'amount' && (
                                     <span className="text-xs font-semibold text-[var(--text-secondary)]">
                                       R$
@@ -1785,7 +1785,7 @@ function AddRideFlowContent({
                                         ? handleFriendPercentChange(amigo.id, e.target.value)
                                         : handleFriendAmountChange(amigo.id, e.target.value)
                                     }
-                                    className="bg-transparent w-full text-right text-xs font-bold text-[var(--text-primary)] outline-none tabular-nums"
+                                    className="bg-transparent w-full text-right text-base font-bold text-[var(--text-primary)] outline-none tabular-nums"
                                   />
                                   {splitMode === 'percent' && (
                                     <span className="text-xs font-semibold text-[var(--text-secondary)]">
@@ -1877,7 +1877,7 @@ function AddRideFlowContent({
 
                       {/* Resumo do saldo */}
                       <div
-                        className={`rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-center justify-between gap-2 border ${
+                        className={`rounded-xl px-3.5 py-3 text-xs sm:text-sm font-medium flex items-center justify-between gap-2 border ${
                           paidByFriendId === ''
                             ? 'bg-[var(--emerald-bg)] border-[var(--emerald-border)] text-[var(--emerald-text)]'
                             : 'bg-[var(--rose-bg)] border-[var(--rose-border)] text-[var(--rose-text)]'
@@ -1892,7 +1892,7 @@ function AddRideFlowContent({
                                 {selecionados.length === 1 ? 'amigo' : 'amigos'}
                               </strong>
                             </span>
-                            <strong className="font-display text-sm tabular-nums shrink-0">
+                            <strong className="font-display font-extrabold text-base sm:text-lg tabular-nums shrink-0">
                               + R$ {moneyConverter(totalOutrosDevem)}
                             </strong>
                           </>
@@ -1901,7 +1901,7 @@ function AddRideFlowContent({
                             <span>
                               Você vai dever para <strong>{pagadorFirstName}</strong>
                             </span>
-                            <strong className="font-display text-sm tabular-nums shrink-0">
+                            <strong className="font-display font-extrabold text-base sm:text-lg tabular-nums shrink-0">
                               - R$ {moneyConverter(selfAmountOwed)}
                             </strong>
                           </>
@@ -2273,19 +2273,19 @@ function AddRideFlowContent({
                     </div>
 
                     {/* Valor Total em destaque */}
-                    <div className="rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] px-4 py-3.5 flex items-center justify-between gap-3">
-                      <div>
-                        <span className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                    <div className="rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-xs font-semibold text-[var(--text-secondary)] block">
                           Valor total · {splitModeLabel}
                         </span>
-                        <span className="font-display font-extrabold text-2xl sm:text-3xl text-[var(--text-primary)] tabular-nums leading-tight">
+                        <span className="font-display font-extrabold text-3xl sm:text-4xl text-[var(--text-primary)] tabular-nums leading-tight">
                           R$ {moneyConverter(valorNumerico)}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setStep(0)}
-                        className="h-8 px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-[var(--primary)] text-xs font-semibold text-[var(--text-primary)] transition-colors shrink-0"
+                        className="h-9 px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-[var(--primary)] text-xs font-semibold text-[var(--text-primary)] transition-colors shrink-0 whitespace-nowrap"
                       >
                         Alterar valor
                       </button>
@@ -2293,19 +2293,19 @@ function AddRideFlowContent({
 
                     {/* Impacto financeiro */}
                     <div
-                      className={`rounded-2xl px-4 py-3 border flex items-center justify-between gap-3 ${
+                      className={`rounded-2xl px-4 py-3.5 border flex items-center justify-between gap-3 ${
                         paidByFriendId === ''
                           ? 'bg-[var(--emerald-bg)] border-[var(--emerald-border)] text-[var(--emerald-text)]'
                           : 'bg-[var(--rose-bg)] border-[var(--rose-border)] text-[var(--rose-text)]'
                       }`}
                     >
                       <div className="min-w-0">
-                        <span className="text-[11px] font-semibold opacity-90 block">
+                        <span className="text-xs font-semibold opacity-90 block">
                           {paidByFriendId === ''
                             ? 'Pago por você'
                             : `Pago por ${pagadorAmigo?.nome || pagadorAmigo?.name || 'Amigo'}`}
                         </span>
-                        <span className="text-xs font-bold block mt-0.5">
+                        <span className="text-xs sm:text-sm font-bold block mt-0.5">
                           {paidByFriendId === ''
                             ? `Você recebe de ${selecionados.length} ${
                                 selecionados.length === 1 ? 'pessoa' : 'pessoas'
@@ -2313,7 +2313,7 @@ function AddRideFlowContent({
                             : `Sua parte a pagar para ${pagadorFirstName}`}
                         </span>
                       </div>
-                      <strong className="font-display font-extrabold text-base sm:text-lg tabular-nums shrink-0">
+                      <strong className="font-display font-extrabold text-lg sm:text-xl tabular-nums shrink-0">
                         {paidByFriendId === ''
                           ? `+ R$ ${moneyConverter(totalOutrosDevem)}`
                           : `- R$ ${moneyConverter(selfAmountOwed)}`}
@@ -2323,7 +2323,7 @@ function AddRideFlowContent({
 
                   {/* Lista detalhada de divisão por pessoa */}
                   <div className="p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
                         <Receipt size={14} strokeWidth={2.2} className="text-[var(--primary)]" />
                         <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
@@ -2333,7 +2333,7 @@ function AddRideFlowContent({
                       <button
                         type="button"
                         onClick={() => setStep(1)}
-                        className="text-xs font-semibold text-[var(--primary)] hover:underline"
+                        className="text-xs font-semibold text-[var(--primary)] hover:underline whitespace-nowrap"
                       >
                         Ajustar divisão
                       </button>
@@ -2347,8 +2347,8 @@ function AddRideFlowContent({
                             ? Math.round((selfAmountOwed / valorNumerico) * 100)
                             : 0;
                         return (
-                          <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)]">
-                            <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)]">
+                            <div className="flex items-center gap-2.5 flex-1 min-w-0">
                               <div className="w-9 h-9 rounded-full overflow-hidden bg-[var(--primary)] text-white text-xs font-bold flex items-center justify-center shrink-0">
                                 {myAvatarUrl ? (
                                   <img
@@ -2366,17 +2366,17 @@ function AddRideFlowContent({
                                     Você
                                   </span>
                                   {paidByFriendId === '' && (
-                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[var(--emerald-bg)] text-[var(--emerald-text)]">
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[var(--emerald-bg)] text-[var(--emerald-text)] shrink-0">
                                       Pagou
                                     </span>
                                   )}
                                 </div>
-                                <span className="text-[11px] text-[var(--text-secondary)]">
+                                <span className="text-xs text-[var(--text-secondary)]">
                                   {pctSelf}% da conta
                                 </span>
                               </div>
                             </div>
-                            <strong className="font-display font-bold text-sm text-[var(--text-primary)] tabular-nums shrink-0">
+                            <strong className="font-display font-bold text-base text-[var(--text-primary)] tabular-nums shrink-0">
                               R$ {moneyConverter(selfAmountOwed)}
                             </strong>
                           </div>
@@ -2395,9 +2395,9 @@ function AddRideFlowContent({
                         return (
                           <div
                             key={`preview-${amigo.id}`}
-                            className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)]"
+                            className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)]"
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="flex items-center gap-2.5 flex-1 min-w-0">
                               <div
                                 style={
                                   amigo.avatar_url
@@ -2434,12 +2434,12 @@ function AddRideFlowContent({
                                     </span>
                                   )}
                                 </div>
-                                <span className="text-[11px] text-[var(--text-secondary)]">
+                                <span className="text-xs text-[var(--text-secondary)]">
                                   {pct}% da conta
                                 </span>
                               </div>
                             </div>
-                            <strong className="font-display font-bold text-sm text-[var(--text-primary)] tabular-nums shrink-0">
+                            <strong className="font-display font-bold text-base text-[var(--text-primary)] tabular-nums shrink-0">
                               R$ {moneyConverter(owed)}
                             </strong>
                           </div>

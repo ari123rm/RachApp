@@ -1,29 +1,29 @@
 // src/components/Perfil.tsx
-import { useState, useEffect, useRef, memo } from 'react';
+import { useState, useEffect, useRef, memo, useCallback } from 'react';
 import {
   User,
   QrCode,
-  Trash2,
-  Save,
+  LogOut,
   LoaderCircle,
-  ShieldCheck,
-  Phone,
   ChevronRight,
   Pencil,
-  X,
   Settings,
   Palette,
   Copy,
   Check,
   Hash,
   Share2,
+  KeyRound,
+  CheckCircle2,
+  Plus,
 } from 'lucide-react';
 import { dbService } from '../services/database';
 import { PixModal } from './PixModal';
 import { ChangePasswordScreen } from './ChangePasswordScreen';
 import { SettingsModal } from './SettingsModal';
+import { EditProfileScreen } from './EditProfileScreen';
 import { TopBar } from './TopBar';
-import { formatPhoneBR, isValidPhoneBR } from '../utils/phoneFormatter';
+import { formatPhoneBR } from '../utils/phoneFormatter';
 import { AvatarEditModal } from './AvatarEditModal';
 import { useTheme } from '../utils/theme';
 import type { SyncStatus } from '../types';
@@ -59,19 +59,24 @@ export const Perfil = memo(function Perfil({
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [friendCode, setFriendCode] = useState<string>('');
   const [autoAcceptExpenses, setAutoAcceptExpenses] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
 
-  const [savedDados, setSavedDados] = useState({ nome: '', telefone: '', pix: '' });
-  const [isEditingDados, setIsEditingDados] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedPix, setCopiedPix] = useState(false);
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [isSavingPhoto, setIsSavingPhoto] = useState(false);
+  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
+  const [editFocusField, setEditFocusField] = useState<'name' | 'phone' | 'pix' | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
-  const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isPixPreviewOpen, setIsPixPreviewOpen] = useState(false);
   const [testPixAmount, setTestPixAmount] = useState(10);
   const [isPasswordScreenOpen, setIsPasswordScreenOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isConfirmingLogout, setIsConfirmingLogout] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({
     state: 'synced',
     pendingCount: 0,
@@ -83,7 +88,14 @@ export const Perfil = memo(function Perfil({
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
 
-  const carregarPerfil = async () => {
+  const flashFeedback = useCallback((message: string) => {
+    setStatusFeedback(message);
+    setTimeout(() => {
+      setStatusFeedback((prev) => (prev === message ? null : prev));
+    }, 2800);
+  }, []);
+
+  const carregarPerfil = useCallback(async () => {
     try {
       const user = await dbService.settings.get();
       const loadedNome = user.name || user.nome || '';
@@ -97,13 +109,12 @@ export const Perfil = memo(function Perfil({
       setAvatarUrl(user.avatar_url || null);
       setFriendCode(user.friend_code || '');
       setAutoAcceptExpenses(Boolean(user.auto_accept_expenses));
-      setSavedDados({ nome: loadedNome, telefone: loadedTel, pix: loadedPix });
     } finally {
       setIsLoading(false);
       hasLoadedOnceRef.current = true;
       needsRefreshRef.current = false;
     }
-  };
+  }, []);
 
   useEffect(() => {
     const unsub = dbService.sync.subscribe((st) => setSyncStatus(st));
@@ -111,12 +122,10 @@ export const Perfil = memo(function Perfil({
   }, []);
 
   useEffect(() => {
-    if (isActive && !hasLoadedOnceRef.current) {
-      carregarPerfil();
-    } else if (isActive && needsRefreshRef.current) {
+    if (isActive && (!hasLoadedOnceRef.current || needsRefreshRef.current)) {
       carregarPerfil();
     }
-  }, [isActive]);
+  }, [isActive, carregarPerfil]);
 
   useEffect(() => {
     if (dataVersion !== undefined && dataVersion > 0) {
@@ -126,16 +135,16 @@ export const Perfil = memo(function Perfil({
         needsRefreshRef.current = true;
       }
     }
-  }, [dataVersion]);
+  }, [dataVersion, carregarPerfil]);
 
   const handleCopyFriendCode = async () => {
     if (!friendCode) return;
     try {
       await navigator.clipboard.writeText(friendCode);
       setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2200);
+      setTimeout(() => setCopiedCode(false), 2000);
     } catch {
-      alert(`Seu código de amigo: ${friendCode}`);
+      flashFeedback(`Seu código: ${friendCode}`);
     }
   };
 
@@ -150,10 +159,21 @@ export const Perfil = memo(function Perfil({
         });
         return;
       } catch {
-        // Usuário cancelou ou share falhou; tenta copiar
+        // Usuário cancelou ou share falhou; faz fallback para copiar
       }
     }
     await handleCopyFriendCode();
+  };
+
+  const handleCopyPix = async () => {
+    if (!pix) return;
+    try {
+      await navigator.clipboard.writeText(pix);
+      setCopiedPix(true);
+      setTimeout(() => setCopiedPix(false), 2000);
+    } catch {
+      flashFeedback('Não foi possível copiar a chave Pix.');
+    }
   };
 
   const handleSaveAvatar = async (croppedDataUrl: string) => {
@@ -162,8 +182,9 @@ export const Perfil = memo(function Perfil({
       setAvatarUrl(croppedDataUrl);
       await dbService.auth.updateProfile({ avatar_url: croppedDataUrl });
       onProfileChange?.();
+      flashFeedback('Foto de perfil atualizada.');
     } catch {
-      alert('Erro ao salvar foto de perfil.');
+      flashFeedback('Não foi possível atualizar a foto agora.');
     } finally {
       setIsSavingPhoto(false);
     }
@@ -175,57 +196,27 @@ export const Perfil = memo(function Perfil({
       setAvatarUrl(null);
       await dbService.auth.updateProfile({ avatar_url: null });
       onProfileChange?.();
+      flashFeedback('Foto de perfil removida.');
     } catch {
-      alert('Erro ao remover foto de perfil.');
+      flashFeedback('Não foi possível remover a foto agora.');
     } finally {
       setIsSavingPhoto(false);
     }
   };
 
-  const handleToggleEditDados = () => {
-    if (isEditingDados) {
-      setNome(savedDados.nome);
-      setTelefone(savedDados.telefone);
-      setPix(savedDados.pix);
-      setIsEditingDados(false);
-    } else {
-      setIsEditingDados(true);
-    }
+  const openEditProfile = (focus: 'name' | 'phone' | 'pix' | null = null) => {
+    setEditFocusField(focus);
+    setIsEditProfileOpen(true);
   };
 
-  const handleSalvarPerfil = async () => {
-    if (!nome.trim()) return alert('O nome não pode ficar vazio.');
-    if (telefone.trim() && !isValidPhoneBR(telefone)) {
-      return alert('Informe um WhatsApp válido com DDD (ex: (85) 99999-8888).');
-    }
-
-    setIsSavingProfile(true);
+  const handleConfirmLogout = async () => {
+    setIsLoggingOut(true);
     try {
-      const formattedPhone = formatPhoneBR(telefone);
-      await dbService.auth.updateProfile({
-        name: nome.trim(),
-        phone: formattedPhone,
-        pix_key: pix.trim(),
-      });
-      setSavedDados({
-        nome: nome.trim(),
-        telefone: formattedPhone,
-        pix: pix.trim(),
-      });
-      setIsEditingDados(false);
-      onProfileChange?.();
-      alert('Dados do perfil atualizados com sucesso!');
-    } catch {
-      alert('Erro ao atualizar perfil.');
-    } finally {
-      setIsSavingProfile(false);
-    }
-  };
-
-  const handleSairApp = async () => {
-    if (window.confirm('Deseja sair da sua conta?')) {
       await dbService.auth.logout();
       onDataChange();
+    } finally {
+      setIsLoggingOut(false);
+      setIsConfirmingLogout(false);
     }
   };
 
@@ -233,48 +224,65 @@ export const Perfil = memo(function Perfil({
     return (
       <div className="space-y-4">
         <TopBar
-          title="Meu Perfil"
-          subtitle="Seus dados públicos e chave Pix"
+          title="Perfil"
+          subtitle="Sua conta, Pix e preferências"
           onOpenNotifications={onOpenNotifications}
           showProfileButton={false}
         />
         <div className="flex justify-center items-center h-64">
-          <LoaderCircle size={40} strokeWidth={2} className="animate-spin text-[var(--primary)]" />
+          <LoaderCircle size={36} strokeWidth={2} className="animate-spin text-[var(--primary)]" />
         </div>
       </div>
     );
   }
 
   const userInitial = (nome || 'U').trim().charAt(0).toUpperCase();
+  const profileDetailsSummary = [telefone ? 'WhatsApp' : null, pix ? 'Pix' : null]
+    .filter(Boolean)
+    .join(' e ');
 
   return (
     <div className="space-y-4 pb-20">
       <TopBar
-        title="Meu Perfil"
-        subtitle="Seus dados públicos e chave Pix"
+        title="Perfil"
+        subtitle="Sua conta, Pix e preferências"
         onOpenNotifications={onOpenNotifications}
         showProfileButton={false}
         rightContent={
           <button
             type="button"
             onClick={() => setIsSettingsOpen(true)}
-            className="relative w-10 h-10 rounded-full bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-[var(--primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shadow-sm transition-all active:scale-95 shrink-0"
-            title="Abrir Configurações"
+            className="relative w-10 h-10 rounded-full bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-[var(--primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shadow-sm transition-colors active:scale-95 shrink-0"
+            title="Configurações"
+            aria-label="Abrir configurações"
           >
             <Settings size={18} strokeWidth={2} />
             {updateInfo?.isNewer && (
-              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#F59E0B] border-2 border-[var(--bg-app)] animate-pulse" />
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#F59E0B] border-2 border-[var(--bg-app)]" />
             )}
           </button>
         }
       />
 
-      {/* Card Principal do Usuário com Avatar Grande Centralizado */}
+      {/* Feedback discreto de status (Heurística #1) */}
+      {statusFeedback && (
+        <div
+          role="status"
+          className="rounded-2xl bg-[var(--emerald-bg)] border border-[var(--emerald-border)] text-[var(--emerald-text)] px-4 py-2.5 text-xs font-semibold flex items-center gap-2 animate-fade-in"
+        >
+          <CheckCircle2 size={15} strokeWidth={2.2} className="shrink-0" />
+          <span>{statusFeedback}</span>
+        </div>
+      )}
+
+      {/* 1. Cartão de Identidade (limpo e com código de amigo discreto) */}
       <section className="ds-card p-5 flex flex-col items-center text-center">
         <div className="relative">
-          <div
+          <button
+            type="button"
             onClick={() => setIsAvatarModalOpen(true)}
-            className="w-24 h-24 rounded-full overflow-hidden bg-[var(--bg-surface)] border-2 border-[var(--primary)]/30 hover:border-[var(--primary)] shadow-md flex items-center justify-center cursor-pointer relative group transition-colors"
+            aria-label="Alterar foto de perfil"
+            className="w-22 h-22 rounded-full overflow-hidden bg-[var(--bg-subtle)] border-2 border-[var(--primary)]/25 hover:border-[var(--primary)] shadow-sm flex items-center justify-center relative transition-colors"
           >
             {avatarUrl ? (
               <img
@@ -283,278 +291,323 @@ export const Perfil = memo(function Perfil({
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full bg-[var(--primary-light)] flex items-center justify-center text-[var(--primary)] text-3xl font-display font-bold select-none">
+              <span className="w-full h-full bg-[var(--primary-light)] flex items-center justify-center text-[var(--primary)] text-3xl font-display font-bold select-none">
                 {userInitial}
-              </div>
+              </span>
             )}
 
             {isSavingPhoto && (
               <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                <LoaderCircle size={24} strokeWidth={2} className="animate-spin text-white" />
+                <LoaderCircle size={22} strokeWidth={2} className="animate-spin text-white" />
               </div>
             )}
-          </div>
+          </button>
 
           <button
             type="button"
             onClick={() => setIsAvatarModalOpen(true)}
-            title="Editar foto de perfil"
-            className="absolute bottom-0 right-0 w-9 h-9 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white shadow-md flex items-center justify-center border-2 border-[var(--bg-surface)] transition-transform active:scale-90"
+            title="Alterar foto"
+            aria-label="Alterar foto"
+            className="absolute -bottom-0.5 -right-0.5 w-8 h-8 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white shadow-sm flex items-center justify-center border-2 border-[var(--bg-surface)] transition-transform active:scale-90"
           >
-            <Pencil size={14} strokeWidth={2} />
+            <Pencil size={13} strokeWidth={2.2} />
           </button>
         </div>
 
-        <h2 className="text-lg sm:text-xl font-display font-bold text-[var(--text-primary)] mt-3 break-words max-w-xs">
+        <h2 className="text-lg sm:text-xl font-display font-bold text-[var(--text-primary)] mt-3 break-words max-w-full">
           {nome || 'Seu Perfil'}
         </h2>
-        {email && <p className="text-xs text-[var(--text-secondary)] mt-0.5">{email}</p>}
+        {(email || telefone) && (
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5 break-all">
+            {email || telefone}
+          </p>
+        )}
 
-        {/* Área estruturada de Código de Amigo e QR Code Pix */}
-        {(friendCode || pix) && (
-          <div className="w-full mt-5 pt-4 border-t border-[var(--border-color)] space-y-2.5 text-left">
-            {friendCode && (
-              <div className="w-full rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] px-3.5 py-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] flex items-center justify-center shrink-0">
-                    <Hash size={17} strokeWidth={2.2} />
+        {/* Código de amigo discreto em pill compacta */}
+        {friendCode && (
+          <div className="mt-3 inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopyFriendCode}
+              title="Toque para copiar seu código de amigo"
+              className={`h-8 px-3 rounded-full border text-xs inline-flex items-center gap-1.5 transition-colors active:scale-95 ${
+                copiedCode
+                  ? 'bg-[var(--emerald-bg)] border-[var(--emerald-border)] text-[var(--emerald-text)]'
+                  : 'bg-[var(--bg-subtle)] border-[var(--border-color)] hover:border-[var(--primary)]/50 text-[var(--text-secondary)]'
+              }`}
+            >
+              {copiedCode ? (
+                <>
+                  <Check size={12} strokeWidth={2.6} />
+                  <span className="font-semibold">Código copiado</span>
+                </>
+              ) : (
+                <>
+                  <Hash size={12} strokeWidth={2.2} className="text-[var(--primary)]" />
+                  <span className="font-mono font-semibold tracking-wider text-[var(--text-primary)]">
+                    {friendCode}
+                  </span>
+                  <Copy size={12} strokeWidth={2} className="opacity-70 ml-0.5" />
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareFriendCode}
+              aria-label="Compartilhar código de amigo"
+              title="Compartilhar código"
+              className="w-8 h-8 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-color)] hover:border-[var(--primary)]/50 text-[var(--text-secondary)] hover:text-[var(--primary)] flex items-center justify-center transition-colors active:scale-95"
+            >
+              <Share2 size={13} strokeWidth={2} />
+            </button>
+          </div>
+        )}
+
+        <div className="w-full mt-4 pt-4 border-t border-[var(--border-color)]">
+          <button
+            type="button"
+            onClick={() => openEditProfile(null)}
+            className="w-full h-10 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] hover:border-[var(--primary)]/50 text-[var(--text-primary)] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+          >
+            <Pencil size={14} strokeWidth={2} className="text-[var(--primary)]" />
+            <span>Editar perfil</span>
+          </button>
+        </div>
+      </section>
+
+      {/* 2. Recebimento via Pix */}
+      <section className="space-y-2">
+        <h3 className="px-1 text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+          Recebimento via Pix
+        </h3>
+        <div className="ds-card p-4 space-y-3">
+          {pix ? (
+            <>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-10 h-10 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] flex items-center justify-center shrink-0">
+                    <QrCode size={18} strokeWidth={2} />
                   </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-semibold text-[var(--text-secondary)] block leading-tight">
-                      Seu código de amigo
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                      Chave Pix principal
                     </span>
-                    <span className="text-base font-mono font-bold text-[var(--text-primary)] tracking-[0.14em] block mt-0.5">
-                      {friendCode}
+                    <span className="text-sm font-semibold text-[var(--text-primary)] truncate block">
+                      {pix}
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleCopyFriendCode}
-                    className="h-9 px-3 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity active:scale-95"
-                    title="Copiar código"
-                  >
-                    {copiedCode ? (
-                      <>
-                        <Check size={13} strokeWidth={2.5} />
-                        <span>Copiado</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={13} strokeWidth={2} />
-                        <span>Copiar</span>
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleShareFriendCode}
-                    aria-label="Compartilhar código de amigo"
-                    title="Compartilhar código"
-                    className="w-9 h-9 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-[var(--primary)] text-[var(--text-secondary)] hover:text-[var(--primary)] flex items-center justify-center transition-colors active:scale-95"
-                  >
-                    <Share2 size={15} strokeWidth={2} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyPix}
+                  aria-label="Copiar chave Pix"
+                  title="Copiar chave Pix"
+                  className={`h-9 px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 transition-colors shrink-0 ${
+                    copiedPix
+                      ? 'bg-[var(--emerald-bg)] border-[var(--emerald-border)] text-[var(--emerald-text)]'
+                      : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {copiedPix ? <Check size={13} strokeWidth={2.5} /> : <Copy size={13} strokeWidth={2} />}
+                  <span>{copiedPix ? 'Copiada' : 'Copiar'}</span>
+                </button>
               </div>
-            )}
 
-            {pix && (
               <button
                 type="button"
                 onClick={() => setIsPixPreviewOpen(true)}
-                className="w-full h-11 px-4 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-opacity active:scale-[0.99]"
+                className="w-full h-11 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-opacity active:scale-[0.99]"
               >
                 <QrCode size={16} strokeWidth={2} />
                 <span>Ver meu QR Code Pix</span>
               </button>
-            )}
-          </div>
-        )}
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-10 h-10 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
+                  <QrCode size={18} strokeWidth={2} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">
+                    Nenhuma chave Pix cadastrada
+                  </p>
+                  <p className="text-xs text-[var(--text-secondary)] leading-snug mt-0.5">
+                    Adicione sua chave para gerar QR Codes e receber rachas mais rápido.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => openEditProfile('pix')}
+                className="h-9 px-3 rounded-xl bg-[var(--primary)] text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0 whitespace-nowrap active:scale-95"
+              >
+                <Plus size={14} strokeWidth={2.4} />
+                <span>Adicionar</span>
+              </button>
+            </div>
+          )}
+        </div>
       </section>
 
-      {/* Dados Públicos e Chave Pix */}
-      <section className="ds-card p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-display font-semibold text-[var(--text-primary)] flex items-center gap-2 min-w-0">
-            <ShieldCheck size={19} strokeWidth={2} className="text-[var(--primary)] shrink-0" />
-            <span className="truncate">Dados Públicos e Pix</span>
-          </h2>
+      {/* 3. Conta e Preferências (menu agrupado com hierarquia clara) */}
+      <section className="space-y-2">
+        <h3 className="px-1 text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+          Conta e preferências
+        </h3>
+        <div className="ds-card p-0 overflow-hidden divide-y divide-[var(--border-color)]">
           <button
             type="button"
-            onClick={handleToggleEditDados}
-            title={isEditingDados ? 'Cancelar edição' : 'Editar dados públicos'}
-            className={`h-9 px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors border shrink-0 ${
-              isEditingDados
-                ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-                : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-color)]'
-            }`}
+            onClick={() => openEditProfile(null)}
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-subtle)]/60 transition-colors"
           >
-            {isEditingDados ? (
-              <>
-                <X size={14} strokeWidth={2} />
-                <span>Cancelar</span>
-              </>
-            ) : (
-              <>
-                <Pencil size={14} strokeWidth={2} />
-                <span>Editar</span>
-              </>
-            )}
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-10 h-10 rounded-xl bg-[var(--bg-subtle)] text-[var(--primary)] flex items-center justify-center shrink-0">
+                <User size={18} strokeWidth={2} />
+              </div>
+              <div className="min-w-0">
+                <span className="text-sm font-semibold text-[var(--text-primary)] block">
+                  Dados pessoais e Pix
+                </span>
+                <span className="text-xs text-[var(--text-secondary)] block mt-0.5">
+                  {profileDetailsSummary
+                    ? `Nome, ${profileDetailsSummary} configurados`
+                    : 'Nome, WhatsApp e chave Pix'}
+                </span>
+              </div>
+            </div>
+            <ChevronRight size={18} className="text-[var(--text-secondary)] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsPasswordScreenOpen(true)}
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-subtle)]/60 transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-10 h-10 rounded-xl bg-[var(--bg-subtle)] text-[var(--primary)] flex items-center justify-center shrink-0">
+                <KeyRound size={18} strokeWidth={2} />
+              </div>
+              <div className="min-w-0">
+                <span className="text-sm font-semibold text-[var(--text-primary)] block">
+                  Alterar senha
+                </span>
+                <span className="text-xs text-[var(--text-secondary)] block mt-0.5">
+                  Segurança e acesso da sua conta
+                </span>
+              </div>
+            </div>
+            <ChevronRight size={18} className="text-[var(--text-secondary)] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsSettingsOpen(true)}
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-subtle)]/60 transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-10 h-10 rounded-xl bg-[var(--bg-subtle)] text-[var(--primary)] flex items-center justify-center shrink-0">
+                <Settings size={18} strokeWidth={2} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-sm font-semibold text-[var(--text-primary)]">
+                    Configurações do aplicativo
+                  </span>
+                  {updateInfo?.isNewer && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--amber-bg)] text-[var(--amber-text)] border border-[var(--amber-border)] shrink-0">
+                      Atualização
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs text-[var(--text-secondary)] mt-0.5 flex items-center gap-1.5">
+                  <Palette size={12} className="text-[var(--primary)] shrink-0" />
+                  <span>
+                    Tema {currentPreset.name} ·{' '}
+                    {autoAcceptExpenses ? 'Aceitar rachas auto' : 'Revisar rachas'}
+                  </span>
+                </span>
+              </div>
+            </div>
+            <ChevronRight size={18} className="text-[var(--text-secondary)] shrink-0" />
           </button>
         </div>
+      </section>
 
-        <div>
-          <label className="block text-[var(--text-secondary)] text-xs mb-1.5 uppercase font-semibold tracking-wider">
-            Seu Nome
-          </label>
-          <div
-            className={`h-12 bg-[var(--bg-subtle)] rounded-xl px-4 flex items-center border transition-all ${
-              isEditingDados
-                ? 'border-[var(--primary)] ring-2 ring-[var(--primary-focus-ring)] bg-[var(--bg-surface)]'
-                : 'border-[var(--border-color)] opacity-85'
-            }`}
+      {/* 4. Sessão — Sair da conta com confirmação inline (Heurística #5) */}
+      <section className="pt-1">
+        {!isConfirmingLogout ? (
+          <button
+            type="button"
+            onClick={() => setIsConfirmingLogout(true)}
+            className="w-full h-12 rounded-2xl border border-[var(--rose-border)] bg-[var(--rose-bg)] text-[var(--rose-text)] hover:opacity-90 font-semibold inline-flex items-center justify-center gap-2 transition-opacity active:scale-[0.99] text-sm"
           >
-            <User size={18} strokeWidth={2} className="text-[var(--text-secondary)] mr-3 shrink-0" />
-            <input
-              type="text"
-              value={nome}
-              disabled={!isEditingDados}
-              readOnly={!isEditingDados}
-              onChange={(e) => setNome(e.target.value)}
-              className="bg-transparent w-full outline-none text-[var(--text-primary)] text-sm disabled:cursor-default"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-[var(--text-secondary)] text-xs mb-1.5 uppercase font-semibold tracking-wider">
-            Seu WhatsApp (com DDD)
-          </label>
-          <div
-            className={`h-12 bg-[var(--bg-subtle)] rounded-xl px-4 flex items-center border transition-all ${
-              isEditingDados
-                ? 'border-[var(--primary)] ring-2 ring-[var(--primary-focus-ring)] bg-[var(--bg-surface)]'
-                : 'border-[var(--border-color)] opacity-85'
-            }`}
-          >
-            <Phone size={18} strokeWidth={2} className="text-[var(--text-secondary)] mr-3 shrink-0" />
-            <input
-              type="tel"
-              value={telefone}
-              disabled={!isEditingDados}
-              readOnly={!isEditingDados}
-              onChange={(e) => setTelefone(formatPhoneBR(e.target.value))}
-              placeholder="(85) 99999-8888"
-              className="bg-transparent w-full outline-none text-[var(--text-primary)] text-sm disabled:cursor-default"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-[var(--text-secondary)] text-xs mb-1.5 uppercase font-semibold tracking-wider">
-            Sua Chave Pix Principal
-          </label>
-          <div
-            className={`h-12 bg-[var(--bg-subtle)] rounded-xl px-4 flex items-center border transition-all ${
-              isEditingDados
-                ? 'border-[var(--primary)] ring-2 ring-[var(--primary-focus-ring)] bg-[var(--bg-surface)]'
-                : 'border-[var(--border-color)] opacity-85'
-            }`}
-          >
-            <QrCode size={18} strokeWidth={2} className="text-[var(--text-secondary)] mr-3 shrink-0" />
-            <input
-              type="text"
-              value={pix}
-              disabled={!isEditingDados}
-              readOnly={!isEditingDados}
-              onChange={(e) => setPix(e.target.value)}
-              placeholder="CPF, E-mail, Celular ou Chave Aleatória"
-              className="bg-transparent w-full outline-none text-[var(--text-primary)] text-sm disabled:cursor-default"
-            />
-          </div>
-        </div>
-
-        {isEditingDados && (
-          <div className="flex items-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={handleToggleEditDados}
-              disabled={isSavingProfile}
-              className="flex-1 h-12 bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-semibold rounded-xl transition-colors text-sm"
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={handleSalvarPerfil}
-              disabled={isSavingProfile}
-              className="flex-[2] ds-btn-primary text-sm"
-            >
-              {isSavingProfile ? (
-                <LoaderCircle className="animate-spin" size={18} strokeWidth={2} />
-              ) : (
-                <Save size={18} strokeWidth={2} />
-              )}
-              <span>Salvar Dados</span>
-            </button>
+            <LogOut size={17} strokeWidth={2} />
+            <span>Sair da conta</span>
+          </button>
+        ) : (
+          <div className="rounded-2xl border border-[var(--rose-border)] bg-[var(--rose-bg)] p-4 space-y-3 animate-fade-in">
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-[var(--rose-text)]">
+                Deseja sair da sua conta?
+              </p>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Você poderá entrar novamente quando quiser com seu e-mail e senha.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isLoggingOut}
+                onClick={() => setIsConfirmingLogout(false)}
+                className="flex-1 h-10 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] text-xs font-semibold text-[var(--text-primary)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isLoggingOut}
+                onClick={handleConfirmLogout}
+                className="flex-1 h-10 rounded-xl bg-[#F43F5E] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+              >
+                {isLoggingOut ? (
+                  <LoaderCircle size={15} className="animate-spin" />
+                ) : (
+                  <LogOut size={14} strokeWidth={2.2} />
+                )}
+                <span>Confirmar saída</span>
+              </button>
+            </div>
           </div>
         )}
       </section>
 
-      {/* Atalho para abrir a Tela de Configurações (Temas Scalar, Sincronização, Senha e Atualizações) */}
-      <section className="ds-card p-4 sm:p-5">
-        <button
-          type="button"
-          onClick={() => setIsSettingsOpen(true)}
-          className="w-full flex items-center justify-between gap-3 text-left group"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-full bg-[var(--primary-light)] text-[var(--primary)] flex items-center justify-center shrink-0">
-              <Settings size={20} strokeWidth={2} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-display font-semibold text-[var(--text-primary)] truncate">
-                  Configurações do Aplicativo
-                </h2>
-                {updateInfo?.isNewer && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--amber-bg)] text-[#F59E0B] border border-[var(--amber-border)] shrink-0">
-                    Atualização
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5 truncate flex items-center gap-1.5">
-                <Palette size={12} className="text-[var(--primary)] shrink-0" />
-                <span>
-                  Rachas: {autoAcceptExpenses ? 'Aceitar auto' : 'Analisar'} • Tema {currentPreset.name}
-                </span>
-              </p>
-            </div>
-          </div>
-          <ChevronRight
-            size={20}
-            strokeWidth={2}
-            className="text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors shrink-0"
-          />
-        </button>
-      </section>
+      {/* Tela dedicada: Editar Perfil */}
+      <EditProfileScreen
+        isOpen={isEditProfileOpen}
+        onClose={() => setIsEditProfileOpen(false)}
+        initialName={nome}
+        initialPhone={telefone}
+        initialEmail={email}
+        initialPix={pix}
+        initialAvatarUrl={avatarUrl}
+        focusField={editFocusField}
+        onAvatarUpdated={(nextUrl) => {
+          setAvatarUrl(nextUrl);
+          onProfileChange?.();
+        }}
+        onSaved={(updated) => {
+          setNome(updated.name);
+          setTelefone(updated.phone);
+          setPix(updated.pix);
+          onProfileChange?.();
+          flashFeedback('Perfil atualizado com sucesso.');
+        }}
+      />
 
-      {/* Logout (Alerta / Pagar Rose #F43F5E) */}
-      <section className="pt-1">
-        <button
-          type="button"
-          onClick={handleSairApp}
-          className="w-full h-12 border border-[var(--rose-border)] bg-[var(--rose-bg)] text-[#F43F5E] hover:opacity-90 font-semibold rounded-xl flex items-center justify-center gap-2 transition-all active:scale-[0.99] text-sm"
-        >
-          <Trash2 size={18} strokeWidth={2} />
-          <span>Sair da Conta</span>
-        </button>
-      </section>
-
-      {/* Tela 2: Configurações */}
+      {/* Tela dedicada: Configurações */}
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}

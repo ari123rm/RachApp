@@ -349,7 +349,7 @@ export function AddFriendModal({
                         }
                       }}
                       maxLength={10}
-                      className="bg-transparent w-full text-center outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-xl font-mono font-bold uppercase tracking-[0.22em]"
+                      className="input-display bg-transparent w-full text-center outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-2xl font-mono font-bold uppercase tracking-[0.22em]"
                     />
                     {friendCodeInput && (
                       <button
