@@ -869,6 +869,8 @@ export function FriendDetailsModal({
                       titulo={corridaCompleta.titulo}
                       valorTotal={moneyConverter(corridaCompleta.valorTotal)}
                       paidByName={corridaCompleta.paidByName}
+                      createdByName={corridaCompleta.createdByName}
+                      isCreator={corridaCompleta.isCreator}
                       userStatus={userStatus}
                       selfStatus={corridaCompleta.selfStatus}
                       recusados={corridaCompleta.recusados}

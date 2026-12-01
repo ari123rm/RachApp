@@ -18,6 +18,8 @@ interface RideProps {
   participantes: { id: number | string; nome: string; cor: string; avatar_url?: string | null }[];
   userStatus?: RideUserStatus;
   paidByName?: string | null;
+  createdByName?: string | null;
+  isCreator?: boolean;
   selfStatus?: 'PENDING' | 'ACCEPTED' | 'REJECTED';
   recusados?: Array<{ id: string; nome: string; valor: number }>;
   onClick?: () => void;
@@ -163,6 +165,8 @@ export function RideCard({
   participantes,
   userStatus,
   paidByName,
+  createdByName,
+  isCreator,
   selfStatus,
   recusados,
   onClick,
@@ -200,11 +204,28 @@ export function RideCard({
   const totalRecusado = recusadosList.reduce((acc, r) => acc + Number(r.valor || 0), 0);
 
   const firstPayerName = paidByName ? paidByName.trim().split(/\s+/)[0] : '';
-  const payerLabel = isPagante
-    ? 'Pago por você'
-    : firstPayerName
-    ? `Pago por ${firstPayerName}`
-    : 'Pago por você';
+  const createdByYou = isCreator !== false;
+  const firstCreatorName = createdByYou
+    ? 'você'
+    : (createdByName || firstPayerName || 'amigo').trim().split(/\s+/)[0];
+
+  const payerLabel = (() => {
+    if (createdByYou && isPagante) return 'Criado e pago por você';
+    if (
+      !createdByYou &&
+      !isPagante &&
+      firstPayerName &&
+      firstCreatorName.toLowerCase() === firstPayerName.toLowerCase()
+    ) {
+      return `Criado e pago por ${firstCreatorName}`;
+    }
+    const pagoStr = isPagante
+      ? 'Pago por você'
+      : firstPayerName
+      ? `Pago por ${firstPayerName}`
+      : 'Pago por você';
+    return `${pagoStr} · Criado por ${firstCreatorName}`;
+  })();
 
   return (
     <div

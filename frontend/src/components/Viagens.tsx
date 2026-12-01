@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo, useRef, memo } from 'react';
 import { RideCard, formatRideDateHeader, getCategoryIcon } from './RideCard';
 import { RideDetailsModal } from './RideDetailsModal';
+import { RidesCalendarView } from './RidesCalendarView';
 import { TopBar } from './TopBar';
 import {
   LoaderCircle,
@@ -12,8 +13,11 @@ import {
   X,
   RotateCcw,
   Calendar,
+  CalendarDays,
+  List,
   Tag,
   User,
+  UserCheck,
   TrendingDown,
   TrendingUp,
   CheckCircle2,
@@ -43,8 +47,16 @@ interface ViagensProps {
   dataVersion?: number;
   filtroExterno?: FiltroRachaStatus;
   onFiltroExternoChange?: (f: FiltroRachaStatus) => void;
-  onOpenAddRide?: (defaults?: { tag?: string; titulo?: string }) => void;
+  onOpenAddRide?: (defaults?: { tag?: string; titulo?: string; data?: string }) => void;
   isActive?: boolean;
+}
+
+function getCreatorKey(c: Corrida): string {
+  if (c.isCreator !== false) return 'me';
+  const idPart = (c.created_by_user_id || '').trim();
+  if (idPart) return `user:${idPart}`;
+  const namePart = (c.createdByName || c.paidByName || 'Amigo').trim().toLowerCase();
+  return `name:${namePart}`;
 }
 
 export const Viagens = memo(function Viagens({
@@ -61,6 +73,7 @@ export const Viagens = memo(function Viagens({
   const [isLoading, setIsLoading] = useState(true);
   const [corridaSelecionadaId, setCorridaSelecionadaId] = useState<string | null>(null);
   const [respondingInviteId, setRespondingInviteId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'lista' | 'calendario'>('lista');
 
   const nettingCache = useMemo(
     () => new Map<string, Map<string, CorridaNettingInfo>>(),
@@ -70,6 +83,7 @@ export const Viagens = memo(function Viagens({
   // Estados de Busca e Filtros
   const [busca, setBusca] = useState('');
   const [filtroStatus, setFiltroStatus] = useState<FiltroRachaStatus>(filtroExterno || 'tudo');
+  const [filtroCriador, setFiltroCriador] = useState('');
   const [filtroAmigoId, setFiltroAmigoId] = useState('');
   const [filtroTag, setFiltroTag] = useState('');
   const [dataInicio, setDataInicio] = useState('');
@@ -276,6 +290,31 @@ export const Viagens = memo(function Viagens({
     }
   };
 
+  // Lista única de criadores presentes nos rachas (Você + amigos criadores)
+  const criadoresDisponiveis = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; count: number }>();
+    for (const c of corridas) {
+      const key = getCreatorKey(c);
+      const label =
+        key === 'me'
+          ? 'Você'
+          : (c.createdByName || c.paidByName || 'Amigo').trim();
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(key, { key, label, count: 1 });
+      }
+    }
+    const list = Array.from(map.values());
+    list.sort((a, b) => {
+      if (a.key === 'me') return -1;
+      if (b.key === 'me') return 1;
+      return b.count - a.count || a.label.localeCompare(b.label, 'pt-BR');
+    });
+    return list;
+  }, [corridas]);
+
   // Extrai tags únicas disponíveis das tags personalizadas do usuário + rachas existentes
   const tagsDisponiveis = useMemo(() => {
     const userTags = getCustomTags().map((t) => t.name);
@@ -321,7 +360,7 @@ export const Viagens = memo(function Viagens({
         }
       }
 
-      // 1. Busca textual por nome, tag ou participante
+      // 1. Busca textual por nome, tag, criador ou participante
       if (busca.trim()) {
         const termo = busca.trim().toLowerCase();
         const matchTitulo = (c.titulo || c.title || '').toLowerCase().includes(termo);
@@ -331,12 +370,20 @@ export const Viagens = memo(function Viagens({
           return (amigo?.nome || amigo?.name || '').toLowerCase().includes(termo);
         });
         const matchPayer = (c.paidByName || '').toLowerCase().includes(termo);
-        if (!matchTitulo && !matchTag && !matchAmigoNome && !matchPayer) {
+        const matchCreator = (c.createdByName || '').toLowerCase().includes(termo);
+        if (!matchTitulo && !matchTag && !matchAmigoNome && !matchPayer && !matchCreator) {
           return false;
         }
       }
 
-      // 2. Filtro de Amigo
+      // 2. Filtro de Criador do Racha
+      if (filtroCriador) {
+        if (getCreatorKey(c) !== filtroCriador) {
+          return false;
+        }
+      }
+
+      // 3. Filtro de Amigo
       if (filtroAmigoId) {
         const amigoParticipa = (c.participantesIds || []).includes(filtroAmigoId);
         const amigoPagou = c.paidByFriendId === filtroAmigoId;
@@ -345,14 +392,14 @@ export const Viagens = memo(function Viagens({
         }
       }
 
-      // 3. Filtro de Tag
+      // 4. Filtro de Tag
       if (filtroTag) {
         if ((c.tag || '').toLowerCase() !== filtroTag.toLowerCase()) {
           return false;
         }
       }
 
-      // 4. Filtro por Data
+      // 5. Filtro por Data
       const dataCorrida = (c.data || '').slice(0, 10);
       if (dataInicio && dataCorrida < dataInicio) {
         return false;
@@ -363,7 +410,18 @@ export const Viagens = memo(function Viagens({
 
       return true;
     });
-  }, [corridas, amigos, busca, filtroStatus, filtroAmigoId, filtroTag, dataInicio, dataFim, nettingCache]);
+  }, [
+    corridas,
+    amigos,
+    busca,
+    filtroStatus,
+    filtroCriador,
+    filtroAmigoId,
+    filtroTag,
+    dataInicio,
+    dataFim,
+    nettingCache,
+  ]);
 
   const corridasOrdenadas = useMemo(() => {
     return [...corridasFiltradas].sort((a, b) => {
@@ -387,10 +445,12 @@ export const Viagens = memo(function Viagens({
     }, {} as Record<string, Corrida[]>);
   }, [corridasPaginadas]);
 
-  // Conta apenas os filtros avançados do painel (Amigo, Tag e Período)
-  // para não duplicar visualmente os botões rápidos de status nem a barra de busca
+  // Conta os filtros avançados do painel (Criador, Amigo, Tag e Período)
   const totalFiltrosAvancados =
-    (filtroAmigoId ? 1 : 0) + (filtroTag ? 1 : 0) + (dataInicio || dataFim ? 1 : 0);
+    (filtroCriador ? 1 : 0) +
+    (filtroAmigoId ? 1 : 0) +
+    (filtroTag ? 1 : 0) +
+    (dataInicio || dataFim ? 1 : 0);
 
   const temAlgumFiltroAtivo =
     filtroStatus !== 'tudo' || Boolean(busca.trim()) || totalFiltrosAvancados > 0;
@@ -398,6 +458,7 @@ export const Viagens = memo(function Viagens({
   const limparFiltros = () => {
     handleSetFiltroStatus('tudo');
     setBusca('');
+    setFiltroCriador('');
     setFiltroAmigoId('');
     setFiltroTag('');
     setDataInicio('');
@@ -406,6 +467,7 @@ export const Viagens = memo(function Viagens({
   };
 
   const limparFiltrosAvancados = () => {
+    setFiltroCriador('');
     setFiltroAmigoId('');
     setFiltroTag('');
     setDataInicio('');
@@ -442,6 +504,7 @@ export const Viagens = memo(function Viagens({
     }
   };
 
+  const criadorSelecionadoFiltro = criadoresDisponiveis.find((c) => c.key === filtroCriador);
   const amigoSelecionadoFiltro = amigos.find((a) => a.id === filtroAmigoId);
   const corridaSelecionada = corridas.find((c) => c.id === corridaSelecionadaId) || null;
 
@@ -466,13 +529,41 @@ export const Viagens = memo(function Viagens({
         }`}
       />
 
+      {/* Alternador de visualização: Lista | Calendário */}
+      <div className="grid grid-cols-2 gap-1 bg-[var(--bg-surface)] p-1 rounded-2xl border border-[var(--border-color)] shadow-xs">
+        <button
+          type="button"
+          onClick={() => setViewMode('lista')}
+          className={`h-9 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+            viewMode === 'lista'
+              ? 'bg-[var(--primary)] text-white shadow-xs'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <List size={15} strokeWidth={2.2} />
+          <span>Lista</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('calendario')}
+          className={`h-9 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+            viewMode === 'calendario'
+              ? 'bg-[var(--primary)] text-white shadow-xs'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <CalendarDays size={15} strokeWidth={2.2} />
+          <span>Calendário</span>
+        </button>
+      </div>
+
       {/* Barra de Pesquisa + Botões de Filtro e Ordenação ao lado */}
       <div className="flex items-center gap-2">
         <div className="flex-1 min-w-0 h-11 bg-[var(--bg-surface)] rounded-xl flex items-center px-3.5 text-[var(--text-secondary)] border border-[var(--border-color)] focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary-focus-ring)] transition-all shadow-sm">
           <Search size={18} strokeWidth={2} className="mr-2.5 text-[var(--text-secondary)] shrink-0" />
           <input
             type="text"
-            placeholder="Buscar racha, tag ou amigo..."
+            placeholder="Buscar racha, tag, criador ou amigo..."
             value={busca}
             onChange={(e) => {
               setBusca(e.target.value);
@@ -513,18 +604,20 @@ export const Viagens = memo(function Viagens({
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={() => setOrdemCrescente(!ordemCrescente)}
-          className={`w-11 h-11 rounded-full transition-colors flex items-center justify-center shrink-0 border shadow-sm active:scale-95 ${
-            ordemCrescente
-              ? 'bg-[var(--primary-light)] text-[var(--primary)] border-[var(--primary)]/40'
-              : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-color)]'
-          }`}
-          title={ordemCrescente ? 'Mais antigos primeiro' : 'Mais recentes primeiro'}
-        >
-          <ArrowDownUp size={17} strokeWidth={2} />
-        </button>
+        {viewMode === 'lista' && (
+          <button
+            type="button"
+            onClick={() => setOrdemCrescente(!ordemCrescente)}
+            className={`w-11 h-11 rounded-full transition-colors flex items-center justify-center shrink-0 border shadow-sm active:scale-95 ${
+              ordemCrescente
+                ? 'bg-[var(--primary-light)] text-[var(--primary)] border-[var(--primary)]/40'
+                : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-color)]'
+            }`}
+            title={ordemCrescente ? 'Mais antigos primeiro' : 'Mais recentes primeiro'}
+          >
+            <ArrowDownUp size={17} strokeWidth={2} />
+          </button>
+        )}
       </div>
 
       {/* Botões de Filtros Rápidos de Status (Tudo, A Pagar, A Receber, Quitados) */}
@@ -568,12 +661,22 @@ export const Viagens = memo(function Viagens({
         })}
       </div>
 
-      {/* Chips de Filtros Avançados Ativos (apenas quando Amigo, Tag ou Período está selecionado) */}
+      {/* Chips de Filtros Avançados Ativos (Criador, Amigo, Tag ou Período) */}
       {totalFiltrosAvancados > 0 && (
         <div
           data-horizontal-scroll="true"
           className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide text-xs"
         >
+          {criadorSelecionadoFiltro && (
+            <span className="bg-[var(--primary-light)] text-[var(--primary)] px-2.5 py-1 rounded-full flex items-center gap-1.5 font-semibold shrink-0">
+              <UserCheck size={12} strokeWidth={2.2} />
+              <span>Criador: {criadorSelecionadoFiltro.label}</span>
+              <button type="button" onClick={() => setFiltroCriador('')}>
+                <X size={12} strokeWidth={2} />
+              </button>
+            </span>
+          )}
+
           {amigoSelecionadoFiltro && (
             <span className="bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-color)] px-2.5 py-1 rounded-full flex items-center gap-1.5 font-medium shrink-0">
               <User size={12} strokeWidth={2} className="text-[var(--primary)]" />
@@ -631,7 +734,60 @@ export const Viagens = memo(function Viagens({
       {/* Painel Expansível de Filtros Avançados */}
       {mostrarFiltros && (
         <div className="ds-card p-4 sm:p-5 space-y-4 animate-fade-in">
-          {/* 1. Filtro por Amigo */}
+          {/* 1. Filtro por Criador do Racha */}
+          <div>
+            <label className="text-[var(--text-secondary)] text-xs uppercase font-semibold flex items-center gap-1.5 mb-2">
+              <UserCheck size={14} strokeWidth={2} className="text-[var(--primary)]" /> Filtrar por
+              Criador do Racha
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setFiltroCriador('');
+                  setItensVisiveis(8);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
+                  filtroCriador === ''
+                    ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Todos ({corridas.length})
+              </button>
+              {criadoresDisponiveis.map((criador) => {
+                const isSelected = filtroCriador === criador.key;
+                return (
+                  <button
+                    key={criador.key}
+                    type="button"
+                    onClick={() => {
+                      setFiltroCriador(isSelected ? '' : criador.key);
+                      setItensVisiveis(8);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border inline-flex items-center gap-1.5 ${
+                      isSelected
+                        ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span>{criador.key === 'me' ? 'Criados por mim' : criador.label}</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold tabular-nums ${
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {criador.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Filtro por Amigo */}
           <div>
             <label className="text-[var(--text-secondary)] text-xs uppercase font-semibold flex items-center gap-1.5 mb-2">
               <User size={14} strokeWidth={2} className="text-[var(--primary)]" /> Filtrar por Amigo
@@ -912,95 +1068,112 @@ export const Viagens = memo(function Viagens({
         </section>
       )}
 
-      {/* Lista de Rachas */}
-      <div className="mt-3 pb-28">
-        {corridasPaginadas.length === 0 ? (
-          <div className="text-center py-12 ds-card px-4">
-            <p className="font-display font-semibold text-[var(--text-primary)] text-base mb-1">
-              Nenhum racha encontrado
-            </p>
-            <p className="text-[var(--text-secondary)] text-sm mb-4">
-              {temAlgumFiltroAtivo
-                ? 'Tente ajustar ou limpar os filtros aplicados.'
-                : 'Você ainda não cadastrou nenhum racha.'}
-            </p>
-            {temAlgumFiltroAtivo ? (
-              <button
-                type="button"
-                onClick={limparFiltros}
-                className="bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-              >
-                <RotateCcw size={14} strokeWidth={2} />
-                <span>Limpar todos os filtros</span>
-              </button>
-            ) : (
-              onOpenAddRide && (
+      {/* Visualização em Calendário ou Lista */}
+      {viewMode === 'calendario' ? (
+        <div className="mt-3">
+          <RidesCalendarView
+            corridas={corridasFiltradas}
+            allCorridas={corridas}
+            amigos={amigos}
+            myAvatarUrl={myAvatarUrl}
+            nettingCache={nettingCache}
+            getParticipantesCompletos={getParticipantesCompletos}
+            onSelectRide={(rideId) => setCorridaSelecionadaId(rideId)}
+            onOpenAddRide={onOpenAddRide}
+          />
+        </div>
+      ) : (
+        <div className="mt-3 pb-28">
+          {corridasPaginadas.length === 0 ? (
+            <div className="text-center py-12 ds-card px-4">
+              <p className="font-display font-semibold text-[var(--text-primary)] text-base mb-1">
+                Nenhum racha encontrado
+              </p>
+              <p className="text-[var(--text-secondary)] text-sm mb-4">
+                {temAlgumFiltroAtivo
+                  ? 'Tente ajustar ou limpar os filtros aplicados.'
+                  : 'Você ainda não cadastrou nenhum racha.'}
+              </p>
+              {temAlgumFiltroAtivo ? (
                 <button
                   type="button"
-                  onClick={() => onOpenAddRide()}
-                  className="bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white px-5 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+                  onClick={limparFiltros}
+                  className="bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
-                  <Plus size={15} strokeWidth={2.5} />
-                  <span>Criar primeiro racha</span>
+                  <RotateCcw size={14} strokeWidth={2} />
+                  <span>Limpar todos os filtros</span>
                 </button>
-              )
-            )}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {Object.entries(corridasAgrupadasPorData).map(([dataKey, corridasDoDia]) => (
-              <div key={dataKey}>
-                <div className="flex items-center gap-2.5 mb-2 px-0.5">
-                  <h3 className="font-display text-xs font-bold tracking-wide text-[var(--primary)] whitespace-nowrap">
-                    {formatRideDateHeader(dataKey)}
-                  </h3>
-                  <div className="h-px flex-1 bg-[var(--border-color)]" />
-                </div>
+              ) : (
+                onOpenAddRide && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAddRide()}
+                    className="bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white px-5 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+                  >
+                    <Plus size={15} strokeWidth={2.5} />
+                    <span>Criar primeiro racha</span>
+                  </button>
+                )
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {Object.entries(corridasAgrupadasPorData).map(([dataKey, corridasDoDia]) => (
+                <div key={dataKey}>
+                  <div className="flex items-center gap-2.5 mb-2 px-0.5">
+                    <h3 className="font-display text-xs font-bold tracking-wide text-[var(--primary)] whitespace-nowrap">
+                      {formatRideDateHeader(dataKey)}
+                    </h3>
+                    <div className="h-px flex-1 bg-[var(--border-color)]" />
+                  </div>
 
-                <div className="space-y-2.5">
-                  {corridasDoDia.map((corrida) => {
-                    const userStatus = getRideStatusForUser(corrida, corridas, amigos, nettingCache);
-                    return (
-                      <RideCard
-                        key={corrida.id}
-                        data={corrida.data}
-                        tag={corrida.tag}
-                        titulo={corrida.titulo}
-                        valorTotal={moneyConverter(corrida.valorTotal)}
-                        userStatus={userStatus}
-                        paidByName={corrida.paidByName}
-                        selfStatus={corrida.selfStatus}
-                        recusados={corrida.recusados}
-                        participantes={[
-                          { id: 0, nome: 'Você', cor: '#0F766E', avatar_url: myAvatarUrl },
-                          ...getParticipantesCompletos(corrida.participantesIds).map((a, idx) => ({
-                            id: a.id || idx + 1,
-                            nome: a.nome || 'Amigo',
-                            cor: a.cor || '#0F766E',
-                            avatar_url: a.avatar_url || null,
-                          })),
-                        ]}
-                        onClick={() => setCorridaSelecionadaId(corrida.id)}
-                      />
-                    );
-                  })}
+                  <div className="space-y-2.5">
+                    {corridasDoDia.map((corrida) => {
+                      const userStatus = getRideStatusForUser(corrida, corridas, amigos, nettingCache);
+                      return (
+                        <RideCard
+                          key={corrida.id}
+                          data={corrida.data}
+                          tag={corrida.tag}
+                          titulo={corrida.titulo}
+                          valorTotal={moneyConverter(corrida.valorTotal)}
+                          userStatus={userStatus}
+                          paidByName={corrida.paidByName}
+                          createdByName={corrida.createdByName}
+                          isCreator={corrida.isCreator}
+                          selfStatus={corrida.selfStatus}
+                          recusados={corrida.recusados}
+                          participantes={[
+                            { id: 0, nome: 'Você', cor: '#0F766E', avatar_url: myAvatarUrl },
+                            ...getParticipantesCompletos(corrida.participantesIds).map((a, idx) => ({
+                              id: a.id || idx + 1,
+                              nome: a.nome || 'Amigo',
+                              cor: a.cor || '#0F766E',
+                              avatar_url: a.avatar_url || null,
+                            })),
+                          ]}
+                          onClick={() => setCorridaSelecionadaId(corrida.id)}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
 
-            {temMaisCorridas && (
-              <button
-                type="button"
-                onClick={() => setItensVisiveis((prev) => prev + 5)}
-                className="w-full h-12 mt-5 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--primary)]/40 transition-colors flex items-center justify-center gap-2 text-sm font-semibold active:scale-[0.99] shadow-sm"
-              >
-                <span>Ver mais rachas ({corridasOrdenadas.length - itensVisiveis} restantes)</span>
-                <ChevronDown size={18} strokeWidth={2} />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+              {temMaisCorridas && (
+                <button
+                  type="button"
+                  onClick={() => setItensVisiveis((prev) => prev + 5)}
+                  className="w-full h-12 mt-5 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--primary)]/40 transition-colors flex items-center justify-center gap-2 text-sm font-semibold active:scale-[0.99] shadow-sm"
+                >
+                  <span>Ver mais rachas ({corridasOrdenadas.length - itensVisiveis} restantes)</span>
+                  <ChevronDown size={18} strokeWidth={2} />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <RideDetailsModal
         isOpen={!!corridaSelecionada}

@@ -311,7 +311,8 @@ function AddGroupFlowContent({
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-group-flow-title"
-        className="fixed inset-0 z-[60] bg-[var(--bg-app)] flex flex-col animate-fade-in"
+        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-[70] bg-[var(--bg-app)] flex flex-col animate-fade-in"
       >
         {/* ==============================================================
             1. CABEÇALHO FIXO FULL-SCREEN

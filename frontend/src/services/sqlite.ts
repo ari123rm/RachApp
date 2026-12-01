@@ -182,6 +182,7 @@ function createSchema(db: Database) {
       id TEXT PRIMARY KEY,
       user_id TEXT,
       created_by_user_id TEXT,
+      created_by_name TEXT,
       group_id TEXT,
       paid_by_friend_id TEXT,
       title TEXT NOT NULL,
@@ -245,8 +246,13 @@ function createSchema(db: Database) {
   } catch {
     // Tabela já existe
   }
-    try {
+  try {
     db.run('ALTER TABLE expenses ADD COLUMN created_by_user_id TEXT');
+  } catch {
+    // Coluna já existe
+  }
+  try {
+    db.run('ALTER TABLE expenses ADD COLUMN created_by_name TEXT');
   } catch {
     // Coluna já existe
   }

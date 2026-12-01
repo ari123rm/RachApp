@@ -224,6 +224,7 @@ function EditProfileContent({
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-profile-screen-title"
+        onClick={(e) => e.stopPropagation()}
         className="fixed inset-0 z-[75] bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col overflow-hidden animate-fade-in"
       >
         {/* Cabeçalho fixo */}

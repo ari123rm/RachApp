@@ -64,6 +64,7 @@ export interface AddRideModalProps {
   defaultGroupId?: string | null;
   defaultTag?: string | null;
   defaultTitle?: string | null;
+  defaultDate?: string | null;
 }
 
 type SplitMode = 'equal' | 'percent' | 'amount';
@@ -96,6 +97,13 @@ const RIDE_STEPS: Array<{ index: RideStep; label: string; title: string; subtitl
     title: 'Revise antes de salvar',
     subtitle: 'Confira como o racha vai aparecer para todos',
   },
+];
+
+const EDIT_TABS: Array<{ index: RideStep; label: string }> = [
+  { index: 3, label: 'Resumo' },
+  { index: 0, label: 'Valor' },
+  { index: 1, label: 'Pessoas' },
+  { index: 2, label: 'Detalhes' },
 ];
 
 const formatDateToIso = (date: Date) => {
@@ -149,7 +157,8 @@ function computeInitialRideState(
   rideToEdit?: Corrida | null,
   defaultGroupId?: string | null,
   defaultTag?: string | null,
-  defaultTitle?: string | null
+  defaultTitle?: string | null,
+  defaultDate?: string | null
 ) {
   const loadedTags = getCustomTags();
 
@@ -209,7 +218,7 @@ function computeInitialRideState(
 
   return {
     valor: '',
-    data: getTodayDate(),
+    data: defaultDate && /^\d{4}-\d{2}-\d{2}$/.test(defaultDate) ? defaultDate : getTodayDate(),
     selecionados: [] as string[],
     titulo: defaultTitle?.trim() || '',
     tag: initialTag,
@@ -234,12 +243,13 @@ export function AddRideModal({
   defaultGroupId,
   defaultTag,
   defaultTitle,
+  defaultDate,
 }: AddRideModalProps) {
   if (!isOpen) return null;
 
   const sessionKey = rideToEdit
     ? `edit:${rideToEdit.id}`
-    : `new:${defaultGroupId || ''}:${defaultTag || ''}:${defaultTitle || ''}`;
+    : `new:${defaultGroupId || ''}:${defaultTag || ''}:${defaultTitle || ''}:${defaultDate || ''}`;
 
   return (
     <AddRideFlowContent
@@ -250,6 +260,7 @@ export function AddRideModal({
       defaultGroupId={defaultGroupId}
       defaultTag={defaultTag}
       defaultTitle={defaultTitle}
+      defaultDate={defaultDate}
     />
   );
 }
@@ -261,6 +272,7 @@ interface AddRideFlowContentProps {
   defaultGroupId?: string | null;
   defaultTag?: string | null;
   defaultTitle?: string | null;
+  defaultDate?: string | null;
 }
 
 function AddRideFlowContent({
@@ -270,9 +282,11 @@ function AddRideFlowContent({
   defaultGroupId,
   defaultTag,
   defaultTitle,
+  defaultDate,
 }: AddRideFlowContentProps) {
   const initial = useMemo(
-    () => computeInitialRideState(rideToEdit, defaultGroupId, defaultTag, defaultTitle),
+    () =>
+      computeInitialRideState(rideToEdit, defaultGroupId, defaultTag, defaultTitle, defaultDate),
     // Computed once per mounted sessionKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
@@ -280,8 +294,8 @@ function AddRideFlowContent({
 
   const isEditing = !!rideToEdit;
 
-  // Etapa atual do fluxo full-screen
-  const [step, setStep] = useState<RideStep>(0);
+  // Ao criar: começa na etapa 0 (Valor). Ao editar: abre direto no Resumo (3) com abas livres.
+  const [step, setStep] = useState<RideStep>(isEditing ? 3 : 0);
 
   // Campos principais
   const [valor, setValor] = useState(initial.valor);
@@ -412,15 +426,23 @@ function AddRideFlowContent({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
-  // Botão voltar físico / ESC volta etapa antes de fechar
+  // Botão voltar físico / ESC: no modo criar volta etapa; no modo editar volta ao Resumo antes de fechar
   const handleHardwareBack = useCallback(() => {
+    setErrorMessage(null);
+    if (isEditing) {
+      if (step !== 3) {
+        setStep(3);
+      } else {
+        onClose();
+      }
+      return;
+    }
     if (step > 0) {
-      setErrorMessage(null);
       setStep((prev) => (prev > 0 ? ((prev - 1) as RideStep) : 0));
     } else {
       onClose();
     }
-  }, [step, onClose]);
+  }, [isEditing, step, onClose]);
 
   // Registra na pilha global de modais (bloqueia swipe de abas e controla Voltar/ESC)
   useModalBackHandler(!isTagEditorOpen && !isAddFriendOpen, handleHardwareBack);
@@ -978,10 +1000,11 @@ function AddRideFlowContent({
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-ride-flow-title"
-        className="fixed inset-0 z-[60] bg-[var(--bg-app)] flex flex-col animate-fade-in"
+        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-[70] bg-[var(--bg-app)] flex flex-col animate-fade-in"
       >
         {/* ==============================================================
-            1. CABEÇALHO FIXO FULL-SCREEN COM STEPPER INTERATIVO
+            1. CABEÇALHO FIXO FULL-SCREEN COM STEPPER / ABAS DE EDIÇÃO
            ============================================================== */}
         <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] pt-[max(2rem,calc(env(safe-area-inset-top,0px)+0.75rem))] pb-3 px-4 sm:px-6 shrink-0">
           <div className="max-w-xl mx-auto w-full space-y-3">
@@ -990,10 +1013,10 @@ function AddRideFlowContent({
                 <button
                   type="button"
                   onClick={handleHardwareBack}
-                  aria-label={step > 0 ? 'Voltar etapa' : 'Fechar'}
+                  aria-label={isEditing ? (step !== 3 ? 'Voltar ao resumo' : 'Fechar') : step > 0 ? 'Voltar etapa' : 'Fechar'}
                   className="w-9 h-9 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-primary)] hover:border-[var(--primary)]/50 flex items-center justify-center transition-colors active:scale-95 shrink-0"
                 >
-                  {step > 0 ? (
+                  {(isEditing ? step !== 3 : step > 0) ? (
                     <ArrowLeft size={18} strokeWidth={2.2} />
                   ) : (
                     <X size={18} strokeWidth={2.2} />
@@ -1002,22 +1025,26 @@ function AddRideFlowContent({
 
                 <div className="min-w-0">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] leading-snug">
-                    {isEditing ? 'Editar racha' : 'Novo racha'} · Etapa {step + 1} de 4
+                    {isEditing ? 'Editar racha' : `Novo racha · Etapa ${step + 1} de 4`}
                   </p>
                   <h2
                     id="add-ride-flow-title"
-                    className="font-display font-bold text-base sm:text-lg text-[var(--text-primary)] leading-tight mt-0.5"
+                    className="font-display font-bold text-base sm:text-lg text-[var(--text-primary)] leading-tight mt-0.5 truncate"
                   >
-                    {currentStepMeta.title}
+                    {isEditing
+                      ? step === 3
+                        ? titulo.trim() || 'Resumo do racha'
+                        : currentStepMeta.title
+                      : currentStepMeta.title}
                   </h2>
                 </div>
               </div>
 
-              {step > 0 && (
+              {(isEditing ? step !== 3 : step > 0) && (
                 <button
                   type="button"
                   onClick={onClose}
-                  aria-label="Cancelar cadastro"
+                  aria-label="Cancelar"
                   className="w-9 h-9 rounded-xl bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center transition-colors active:scale-95 shrink-0"
                 >
                   <X size={18} strokeWidth={2} />
@@ -1025,62 +1052,87 @@ function AddRideFlowContent({
               )}
             </div>
 
-            {/* Trilha de etapas clicável */}
-            <div className="grid grid-cols-4 gap-1.5">
-              {RIDE_STEPS.map((s) => {
-                const isActive = step === s.index;
-                const isCompleted =
-                  (s.index === 0 && hasValor && step > 0) ||
-                  (s.index === 1 && hasParticipantes && isSplitValid && step > 1) ||
-                  (s.index === 2 && hasTitulo && step > 2);
-                const canJump =
-                  isEditing ||
-                  s.index <= step ||
-                  (s.index === 1 && hasValor) ||
-                  (s.index === 2 && hasValor && hasParticipantes && isSplitValid) ||
-                  (s.index === 3 && hasValor && hasParticipantes && isSplitValid && hasTitulo);
-
-                return (
-                  <button
-                    key={s.index}
-                    type="button"
-                    disabled={!canJump}
-                    onClick={() => handleGoToStep(s.index)}
-                    className={`flex flex-col items-start gap-1.5 rounded-xl px-1.5 py-1.5 text-left transition-colors ${
-                      canJump ? 'cursor-pointer' : 'cursor-default opacity-50'
-                    }`}
-                  >
-                    <div
-                      className={`h-1.5 w-full rounded-full transition-colors ${
+            {isEditing ? (
+              /* Modo Edição: 4 abas livres com acesso imediato a qualquer seção */
+              <div className="grid grid-cols-4 gap-1 bg-[var(--bg-subtle)] p-1 rounded-xl border border-[var(--border-color)]">
+                {EDIT_TABS.map((t) => {
+                  const isActive = step === t.index;
+                  return (
+                    <button
+                      key={t.index}
+                      type="button"
+                      onClick={() => {
+                        setErrorMessage(null);
+                        setStep(t.index);
+                      }}
+                      className={`h-8 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                         isActive
-                          ? 'bg-[var(--primary)]'
-                          : isCompleted
-                          ? 'bg-[var(--emerald-text)]'
-                          : 'bg-[var(--border-color)]'
-                      }`}
-                    />
-                    <span
-                      className={`text-[11px] font-semibold leading-none flex items-center gap-1 whitespace-nowrap ${
-                        isActive
-                          ? 'text-[var(--primary)]'
-                          : isCompleted
-                          ? 'text-[var(--text-primary)]'
-                          : 'text-[var(--text-secondary)]'
+                          ? 'bg-[var(--primary)] text-white shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {isCompleted && (
-                        <Check
-                          size={11}
-                          strokeWidth={2.8}
-                          className="text-[var(--emerald-text)] shrink-0"
-                        />
-                      )}
-                      <span>{s.label}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              /* Modo Criação: trilha progressiva em 4 etapas */
+              <div className="grid grid-cols-4 gap-1.5">
+                {RIDE_STEPS.map((s) => {
+                  const isActive = step === s.index;
+                  const isCompleted =
+                    (s.index === 0 && hasValor && step > 0) ||
+                    (s.index === 1 && hasParticipantes && isSplitValid && step > 1) ||
+                    (s.index === 2 && hasTitulo && step > 2);
+                  const canJump =
+                    s.index <= step ||
+                    (s.index === 1 && hasValor) ||
+                    (s.index === 2 && hasValor && hasParticipantes && isSplitValid) ||
+                    (s.index === 3 && hasValor && hasParticipantes && isSplitValid && hasTitulo);
+
+                  return (
+                    <button
+                      key={s.index}
+                      type="button"
+                      disabled={!canJump}
+                      onClick={() => handleGoToStep(s.index)}
+                      className={`flex flex-col items-start gap-1.5 rounded-xl px-1.5 py-1.5 text-left transition-colors ${
+                        canJump ? 'cursor-pointer' : 'cursor-default opacity-50'
+                      }`}
+                    >
+                      <div
+                        className={`h-1.5 w-full rounded-full transition-colors ${
+                          isActive
+                            ? 'bg-[var(--primary)]'
+                            : isCompleted
+                            ? 'bg-[var(--emerald-text)]'
+                            : 'bg-[var(--border-color)]'
+                        }`}
+                      />
+                      <span
+                        className={`text-[11px] font-semibold leading-none flex items-center gap-1 whitespace-nowrap ${
+                          isActive
+                            ? 'text-[var(--primary)]'
+                            : isCompleted
+                            ? 'text-[var(--text-primary)]'
+                            : 'text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {isCompleted && (
+                          <Check
+                            size={11}
+                            strokeWidth={2.8}
+                            className="text-[var(--emerald-text)] shrink-0"
+                          />
+                        )}
+                        <span>{s.label}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </header>
 
@@ -2470,48 +2522,89 @@ function AddRideFlowContent({
             )}
 
             <div className="flex items-center gap-2.5">
-              {step > 0 && (
-                <button
-                  type="button"
-                  onClick={handleHardwareBack}
-                  className="h-12 px-4 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-primary)] font-semibold text-sm inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] shrink-0"
-                >
-                  <ArrowLeft size={16} strokeWidth={2.2} />
-                  <span>Voltar</span>
-                </button>
-              )}
-
-              {step < 3 ? (
-                <button
-                  type="button"
-                  onClick={handleGoNext}
-                  className="flex-1 h-12 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white font-display font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98]"
-                >
-                  <span>{step === 2 ? 'Ver prévia' : 'Continuar'}</span>
-                  <ArrowRight size={18} strokeWidth={2.2} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleSalvarCorrida}
-                  disabled={isSaving}
-                  className="flex-1 h-12 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white font-display font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98] disabled:opacity-60"
-                >
-                  {isSaving ? (
-                    <>
-                      <LoaderCircle className="animate-spin" size={18} strokeWidth={2.2} />
-                      <span>Salvando...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Check size={18} strokeWidth={2.5} />
-                      <span>
-                        {isEditing ? 'Salvar alterações' : 'Confirmar racha'} · R${' '}
-                        {moneyConverter(valorNumerico)}
-                      </span>
-                    </>
+              {isEditing ? (
+                <>
+                  {step !== 3 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErrorMessage(null);
+                        setStep(3);
+                      }}
+                      className="h-12 px-4 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-primary)] font-semibold text-sm inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] shrink-0 whitespace-nowrap"
+                    >
+                      <ArrowLeft size={16} strokeWidth={2.2} />
+                      <span>Resumo</span>
+                    </button>
                   )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={handleSalvarCorrida}
+                    disabled={isSaving}
+                    className="flex-1 min-w-0 h-12 px-4 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white font-display font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98] disabled:opacity-60"
+                  >
+                    {isSaving ? (
+                      <>
+                        <LoaderCircle className="animate-spin shrink-0" size={18} strokeWidth={2.2} />
+                        <span>Salvando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check size={18} strokeWidth={2.5} className="shrink-0" />
+                        <span className="truncate">
+                          Salvar alterações{hasValor ? ` · R$ ${moneyConverter(valorNumerico)}` : ''}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {step > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleHardwareBack}
+                      className="h-12 px-4 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[var(--text-primary)] font-semibold text-sm inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] shrink-0 whitespace-nowrap"
+                    >
+                      <ArrowLeft size={16} strokeWidth={2.2} />
+                      <span>Voltar</span>
+                    </button>
+                  )}
+
+                  {step < 3 ? (
+                    <button
+                      type="button"
+                      onClick={handleGoNext}
+                      className="flex-1 min-w-0 h-12 px-4 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white font-display font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98]"
+                    >
+                      <span className="truncate">
+                        {step === 2 ? 'Ver prévia' : 'Continuar'}
+                      </span>
+                      <ArrowRight size={18} strokeWidth={2.2} className="shrink-0" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleSalvarCorrida}
+                      disabled={isSaving}
+                      className="flex-1 min-w-0 h-12 px-4 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white font-display font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98] disabled:opacity-60"
+                    >
+                      {isSaving ? (
+                        <>
+                          <LoaderCircle className="animate-spin shrink-0" size={18} strokeWidth={2.2} />
+                          <span>Salvando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Check size={18} strokeWidth={2.5} className="shrink-0" />
+                          <span className="truncate">
+                            Confirmar racha · R$ {moneyConverter(valorNumerico)}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>

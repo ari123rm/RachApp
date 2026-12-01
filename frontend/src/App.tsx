@@ -57,6 +57,7 @@ function App() {
     tag?: string;
     titulo?: string;
     groupId?: string;
+    data?: string;
   } | null>(null);
   const [isFriendModalOpen, setIsFriendModalOpen] = useState(false);
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
@@ -387,7 +388,7 @@ function App() {
   }, []);
 
   const handleOpenAddRide = useCallback(
-    (defaults?: { tag?: string; titulo?: string; groupId?: string }) => {
+    (defaults?: { tag?: string; titulo?: string; groupId?: string; data?: string }) => {
       setRideModalDefaults(defaults || null);
       setIsRideModalOpen(true);
     },
@@ -1078,6 +1079,7 @@ function App() {
         defaultTag={rideModalDefaults?.tag}
         defaultTitle={rideModalDefaults?.titulo}
         defaultGroupId={rideModalDefaults?.groupId}
+        defaultDate={rideModalDefaults?.data}
         onClose={handleCloseAddRide}
         onSuccess={refreshData}
       />

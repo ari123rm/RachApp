@@ -199,15 +199,21 @@ export async function applyRealtimeExpenseUpsert(payload: {
       }
 
       const e = payload.expense;
+      const creatorName =
+        e.owner?.name ||
+        e.created_by_name ||
+        (e.is_creator ? 'Você' : e.participants?.[0]?.friend?.name || e.paidByFriend?.name || '') ||
+        '';
       recentlyRealtimeUpsertedIds.set(e.id, nowMs);
       db.run(
         `INSERT OR REPLACE INTO expenses (
-          id, user_id, created_by_user_id, group_id, paid_by_friend_id, title, tag, total_amount, self_amount_owed, self_amount_paid, self_receipt_url, self_status, expense_date, synced
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+          id, user_id, created_by_user_id, created_by_name, group_id, paid_by_friend_id, title, tag, total_amount, self_amount_owed, self_amount_paid, self_receipt_url, self_status, expense_date, synced
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         [
           e.id,
           e.user_id || currentUserId,
           e.created_by_user_id || e.original_owner_id || (e.is_creator ? currentUserId : '') || '',
+          creatorName,
           e.group_id || null,
           e.paid_by_friend_id || null,
           e.title || '',
@@ -469,14 +475,20 @@ async function saveRemoteSnapshotToSQLite(data: {
 
       for (const e of data.expenses) {
         if (pendingIds.has(e.id)) continue;
+        const creatorName =
+          e.owner?.name ||
+          e.created_by_name ||
+          (e.is_creator ? data.user?.name : e.participants?.[0]?.friend?.name || e.paidByFriend?.name) ||
+          '';
         db.run(
           `INSERT OR REPLACE INTO expenses (
-            id, user_id, created_by_user_id, group_id, paid_by_friend_id, title, tag, total_amount, self_amount_owed, self_amount_paid, self_receipt_url, self_status, expense_date, synced
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+            id, user_id, created_by_user_id, created_by_name, group_id, paid_by_friend_id, title, tag, total_amount, self_amount_owed, self_amount_paid, self_receipt_url, self_status, expense_date, synced
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
           [
             e.id,
             e.user_id || data.user?.id || '',
             e.created_by_user_id || e.original_owner_id || (e.is_creator ? data.user?.id : '') || (e.user_id === data.user?.id ? data.user?.id : '') || '',
+            creatorName,
             e.group_id || null,
             e.paid_by_friend_id || null,
             e.title || '',
@@ -1748,11 +1760,18 @@ export const dbService = {
           creatorId === currentUserId ||
           creatorId === 'me'
         );
+        const createdByName = isCreator
+          ? 'Você'
+          : (e.created_by_name || '').trim() ||
+            (e.payer_friend_name || '').trim() ||
+            (partRows[0]?.friend_name || '').trim() ||
+            'Amigo';
         const selfStatus = (e.self_status || 'ACCEPTED') as 'PENDING' | 'ACCEPTED' | 'REJECTED';
 
         corridas.push({
           id: e.id,
           isCreator,
+          createdByName,
           created_by_user_id: creatorId,
           original_owner_id: creatorId,
           selfStatus,
@@ -1797,7 +1816,7 @@ export const dbService = {
       valoresDevidos?: Record<string, number>;
       selfAmountOwed?: number;
     }): Promise<Corrida> => {
-      const session = await queryOne<any>('SELECT user_id FROM auth_session WHERE id = 1');
+      const session = await queryOne<any>('SELECT user_id, name FROM auth_session WHERE id = 1');
       const id = generateUUID();
       const uniqueParticipants = Array.from(new Set(novaCorrida.participantesIds));
       const totalPeople = uniqueParticipants.length + 1;
@@ -1811,12 +1830,13 @@ export const dbService = {
 
       await runSQL(
         `INSERT INTO expenses (
-          id, user_id, created_by_user_id, group_id, paid_by_friend_id, title, tag, total_amount, self_amount_owed, self_amount_paid, self_status, expense_date, synced
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACCEPTED', ?, 0)`,
+          id, user_id, created_by_user_id, created_by_name, group_id, paid_by_friend_id, title, tag, total_amount, self_amount_owed, self_amount_paid, self_status, expense_date, synced
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACCEPTED', ?, 0)`,
         [
           id,
           session?.user_id || '',
           session?.user_id || 'me',
+          session?.name || '',
           novaCorrida.groupId || null,
           paidByFriendId,
           novaCorrida.titulo.trim(),
@@ -1886,6 +1906,8 @@ export const dbService = {
 
       return {
         id,
+        isCreator: true,
+        createdByName: 'Você',
         titulo: novaCorrida.titulo.trim(),
         valorTotal: Number(novaCorrida.valorTotal),
         selfAmountOwed: selfOwed,

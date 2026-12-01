@@ -72,7 +72,8 @@ export function RideDetailsModal({
   const participantesRef = useRef<any[]>(participantes);
   participantesRef.current = participantes;
 
-  const sheetRef = useModalBackHandler(isOpen, onClose);
+  const hasChildModalOpen = isEditOpen || isPaySelfOpen || receiptToView.isOpen;
+  const sheetRef = useModalBackHandler(isOpen && !hasChildModalOpen, onClose);
 
   useEffect(() => {
     if (!isEditOpen) {
@@ -335,10 +336,18 @@ export function RideDetailsModal({
     (item: any) => item.id !== activeRide.paidByFriendId
   ).length;
 
+  const creatorDisplayName =
+    activeRide.isCreator !== false
+      ? 'Você'
+      : activeRide.createdByName || pagadorNome || 'Amigo';
+  const creatorFirstName = creatorDisplayName.trim().split(/\s+/)[0];
+
   return createPortal(
     <div
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
-      onClick={onClose}
+      className="fixed inset-0 bg-slate-900/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+      onClick={() => {
+        if (!hasChildModalOpen) onClose();
+      }}
     >
       <div
         ref={sheetRef}
@@ -392,8 +401,8 @@ export function RideDetailsModal({
               </button>
             </div>
           ) : (
-            <span className="text-caption text-[var(--text-secondary)] bg-[var(--bg-subtle)] border border-[var(--border-color)] px-2.5 py-1 rounded-full font-medium">
-              Criado por amigo
+            <span className="text-caption text-[var(--text-secondary)] bg-[var(--bg-subtle)] border border-[var(--border-color)] px-2.5 py-1 rounded-full font-medium max-w-[140px] truncate">
+              Por {creatorFirstName}
             </span>
           )}
         </div>
@@ -429,7 +438,13 @@ export function RideDetailsModal({
           {/* Informações Extras */}
           <div className="ds-card-sm space-y-3">
             <div className="flex items-center text-[var(--text-secondary)]">
-              <Calendar size={17} strokeWidth={2} className="text-[var(--primary)] mr-3" />
+              <Users size={17} strokeWidth={2} className="text-[var(--primary)] mr-3 shrink-0" />
+              <span className="text-body2">
+                Criado por: <strong className="text-[var(--text-primary)] ml-1">{creatorDisplayName}</strong>
+              </span>
+            </div>
+            <div className="flex items-center text-[var(--text-secondary)]">
+              <Calendar size={17} strokeWidth={2} className="text-[var(--primary)] mr-3 shrink-0" />
               <span className="text-body2">
                 Data: <strong className="text-[var(--text-primary)] ml-1">{formatarDataBR(activeRide.data)}</strong>
               </span>
@@ -437,7 +452,7 @@ export function RideDetailsModal({
             <div className="flex items-center text-[var(--text-secondary)]">
               {(() => {
                 const ActiveTagIcon = getCategoryIcon(activeRide.tag || activeRide.titulo || 'Uber');
-                return <ActiveTagIcon size={17} strokeWidth={2} className="text-[var(--primary)] mr-3" />;
+                return <ActiveTagIcon size={17} strokeWidth={2} className="text-[var(--primary)] mr-3 shrink-0" />;
               })()}
               <span className="text-body2">
                 Categoria: <strong className="text-[var(--text-primary)] ml-1">{activeRide.tag || 'Uber'}</strong>

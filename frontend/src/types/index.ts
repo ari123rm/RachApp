@@ -62,6 +62,7 @@ export interface Corrida {
   selfReceiptUrl?: string | null;
   comprovantes?: Record<string, string>; // { amigoId: base64ReceiptUrl }
   isCreator?: boolean;
+  createdByName?: string | null;
   created_by_user_id?: string | null;
   original_owner_id?: string | null;
   selfStatus?: 'PENDING' | 'ACCEPTED' | 'REJECTED';
