@@ -134,7 +134,6 @@ function computeInitialRideState(
       titulo: rideToEdit.titulo || '',
       tag: editTag,
       selectedTagIconKey: getTagIconKey(editTag),
-      tagManuallyPicked: true,
       groupId: rideToEdit.groupId || '',
       paidByFriendId: rideToEdit.paidByFriendId || '',
       splitMode: (temCustom ? 'amount' : 'equal') as SplitMode,
@@ -149,11 +148,9 @@ function computeInitialRideState(
   const matchedDefaultTag = defaultTag
     ? loadedTags.find((t) => t.name.toLowerCase() === defaultTag.trim().toLowerCase())
     : null;
-  const initialTag =
-    matchedDefaultTag?.name || defaultTag?.trim() || loadedTags[0]?.name || 'Uber';
+  const initialTag = matchedDefaultTag?.name || defaultTag?.trim() || '';
   const initialIcon =
-    matchedDefaultTag?.iconKey ||
-    (defaultTag ? inferIconKeyFromText(defaultTag) : loadedTags[0]?.iconKey || 'car');
+    matchedDefaultTag?.iconKey || (defaultTag ? inferIconKeyFromText(defaultTag) : 'receipt');
 
   return {
     valor: '',
@@ -162,7 +159,6 @@ function computeInitialRideState(
     titulo: defaultTitle?.trim() || '',
     tag: initialTag,
     selectedTagIconKey: initialIcon,
-    tagManuallyPicked: Boolean(defaultTag),
     groupId: defaultGroupId || '',
     paidByFriendId: '',
     splitMode: 'equal' as SplitMode,
@@ -242,7 +238,6 @@ function AddRideContent({
   const [selectedTagIconKey, setSelectedTagIconKey] = useState<string>(
     initial.selectedTagIconKey
   );
-  const [tagManuallyPicked, setTagManuallyPicked] = useState(initial.tagManuallyPicked);
   const [groupId, setGroupId] = useState<string>(initial.groupId);
   const [paidByFriendId, setPaidByFriendId] = useState<string>(initial.paidByFriendId);
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
@@ -413,27 +408,6 @@ function AddRideContent({
   const handleTitleChange = (val: string) => {
     setTitulo(val);
     if (val.trim()) setErrorMessage(null);
-
-    if (!tagManuallyPicked && val.trim().length >= 3) {
-      const lower = val.trim().toLowerCase();
-      const matchedTag = customTags.find(
-        (t) =>
-          lower.includes(t.name.toLowerCase()) || t.name.toLowerCase().includes(lower)
-      );
-      if (matchedTag) {
-        setTag(matchedTag.name);
-        setSelectedTagIconKey(matchedTag.iconKey);
-      } else {
-        const inferredKey = inferIconKeyFromText(val);
-        if (inferredKey !== 'receipt') {
-          const tagWithIcon = customTags.find((t) => t.iconKey === inferredKey);
-          if (tagWithIcon) {
-            setTag(tagWithIcon.name);
-            setSelectedTagIconKey(tagWithIcon.iconKey);
-          }
-        }
-      }
-    }
   };
 
   useEffect(() => {
@@ -501,7 +475,6 @@ function AddRideContent({
     setCustomTags(updated);
     setTag(cleanName);
     setSelectedTagIconKey(iconKey);
-    setTagManuallyPicked(true);
   };
 
   const handleToggleManageTags = () => {
@@ -532,11 +505,9 @@ function AddRideContent({
   const handleDeleteCustomTag = (tagItem: CustomTagItem) => {
     const updated = deleteCustomTag(tagItem.id);
     setCustomTags(updated);
-    if (tag.toLowerCase() === tagItem.name.toLowerCase()) {
-      const nextTag = updated[0]?.name || 'Uber';
-      const nextIcon = updated[0]?.iconKey || 'car';
-      setTag(nextTag);
-      setSelectedTagIconKey(nextIcon);
+    if (tag.trim().toLowerCase() === tagItem.name.trim().toLowerCase()) {
+      setTag('');
+      setSelectedTagIconKey('receipt');
     }
   };
 
@@ -789,11 +760,15 @@ function AddRideContent({
   const hasValor = valorNumerico > 0;
   const hasParticipantes = selecionados.length > 0;
   const hasTitulo = titulo.trim().length > 0;
+  const hasTag = tag.trim().length > 0;
+  const hasData = Boolean(data);
 
   const isSplitValid =
     splitMode === 'equal' ||
     (splitMode === 'percent' && Math.abs(somaPercentual - 100) <= 0.5) ||
     (splitMode === 'amount' && Math.abs(somaTotal - valorNumerico) <= 0.1);
+
+  const canSave = hasValor && hasTitulo && hasTag && hasData && hasParticipantes && isSplitValid;
 
   const splitProgressPercent =
     splitMode === 'percent'
@@ -827,6 +802,10 @@ function AddRideContent({
       titleInputRef.current?.focus();
       return;
     }
+    if (!hasTag) {
+      showError('Selecione uma categoria.');
+      return;
+    }
     if (!hasParticipantes) {
       showError('Selecione pelo menos 1 amigo.');
       setIsParticipantsPickerOpen(true);
@@ -848,7 +827,7 @@ function AddRideContent({
     setErrorMessage(null);
     setIsSaving(true);
     try {
-      const finalTag = (tag || 'Uber').trim();
+      const finalTag = tag.trim();
       if (finalTag) {
         const updatedTags = upsertCustomTag(finalTag, selectedTagIconKey);
         setCustomTags(updatedTags);
@@ -924,7 +903,9 @@ function AddRideContent({
                   <CircleDollarSign
                     size={14}
                     strokeWidth={2.2}
-                    className="text-[var(--primary)] shrink-0"
+                    className={`shrink-0 transition-colors ${
+                      hasValor ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
+                    }`}
                   />
                   <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                     Valor
@@ -975,7 +956,9 @@ function AddRideContent({
                     <FileText
                       size={14}
                       strokeWidth={2.2}
-                      className="text-[var(--primary)] shrink-0"
+                      className={`shrink-0 transition-colors ${
+                        hasTitulo ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
+                      }`}
                     />
                     <span>Descrição</span>
                   </label>
@@ -1026,15 +1009,17 @@ function AddRideContent({
                   data-horizontal-scroll="true"
                   className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide"
                 >
-                  <button
-                    type="button"
-                    onClick={handleAddNewTitlePill}
-                    aria-label="Novo atalho de descrição"
-                    title="Novo atalho"
-                    className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
-                  >
-                    <Plus size={16} strokeWidth={2.5} />
-                  </button>
+                  {isManagingTitles && (
+                    <button
+                      type="button"
+                      onClick={handleAddNewTitlePill}
+                      aria-label="Novo atalho de descrição"
+                      title="Novo atalho"
+                      className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
+                    >
+                      <Plus size={16} strokeWidth={2.5} />
+                    </button>
+                  )}
 
                   {titlePills.map((pill) => {
                     const isSelected =
@@ -1082,7 +1067,7 @@ function AddRideContent({
                       <button
                         key={pill.id}
                         type="button"
-                        onClick={() => handleTitleChange(pill.text)}
+                        onClick={() => handleTitleChange(isSelected ? '' : pill.text)}
                         className={`h-10 px-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 inline-flex items-center active:scale-95 ${
                           isSelected
                             ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-xs'
@@ -1100,7 +1085,13 @@ function AddRideContent({
               <div className="space-y-2.5 pt-4 border-t border-[var(--border-color)]/70">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <Tag size={14} strokeWidth={2.2} className="text-[var(--primary)] shrink-0" />
+                    <Tag
+                      size={14}
+                      strokeWidth={2.2}
+                      className={`shrink-0 transition-colors ${
+                        hasTag ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
+                      }`}
+                    />
                     <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                       Categoria
                     </span>
@@ -1129,15 +1120,17 @@ function AddRideContent({
                   data-horizontal-scroll="true"
                   className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide"
                 >
-                  <button
-                    type="button"
-                    onClick={() => handleOpenNewTagEditor('')}
-                    aria-label="Nova categoria"
-                    title="Nova categoria"
-                    className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
-                  >
-                    <Plus size={16} strokeWidth={2.5} />
-                  </button>
+                  {isManagingTags && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenNewTagEditor('')}
+                      aria-label="Nova categoria"
+                      title="Nova categoria"
+                      className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
+                    >
+                      <Plus size={16} strokeWidth={2.5} />
+                    </button>
+                  )}
 
                   {customTags.map((tagItem) => {
                     const isSelected =
@@ -1195,9 +1188,14 @@ function AddRideContent({
                         key={tagItem.id}
                         type="button"
                         onClick={() => {
-                          setTag(tagItem.name);
-                          setSelectedTagIconKey(tagItem.iconKey);
-                          setTagManuallyPicked(true);
+                          if (isSelected) {
+                            setTag('');
+                            setSelectedTagIconKey('receipt');
+                          } else {
+                            setTag(tagItem.name);
+                            setSelectedTagIconKey(tagItem.iconKey);
+                            setErrorMessage(null);
+                          }
                         }}
                         className={`h-10 px-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 inline-flex items-center gap-1.5 active:scale-95 ${
                           isSelected
@@ -1223,7 +1221,9 @@ function AddRideContent({
                   <Calendar
                     size={14}
                     strokeWidth={2.2}
-                    className="text-[var(--primary)] shrink-0"
+                    className={`shrink-0 transition-colors ${
+                      hasData ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
+                    }`}
                   />
                   <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                     Data
@@ -1272,7 +1272,9 @@ function AddRideContent({
                   <UsersRound
                     size={14}
                     strokeWidth={2.2}
-                    className="text-[var(--primary)] shrink-0"
+                    className={`shrink-0 transition-colors ${
+                      hasParticipantes ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
+                    }`}
                   />
                   <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                     Participantes{hasParticipantes ? ` (${qtdTotalPessoas})` : ''}
@@ -1761,8 +1763,12 @@ function AddRideContent({
             <button
               type="button"
               onClick={handleSalvarCorrida}
-              disabled={isSaving}
-              className="w-full h-13 px-4 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white font-display font-bold text-base inline-flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.98] disabled:opacity-60"
+              disabled={isSaving || !canSave}
+              className={`w-full h-13 px-4 rounded-2xl font-display font-bold text-base inline-flex items-center justify-center gap-2 transition-colors ${
+                canSave
+                  ? 'bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white shadow-sm active:scale-[0.98] disabled:opacity-60'
+                  : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-color)] opacity-70 cursor-not-allowed'
+              }`}
             >
               {isSaving ? (
                 <>
