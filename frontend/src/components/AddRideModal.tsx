@@ -12,6 +12,7 @@ import {
   X,
   Check,
   LoaderCircle,
+  Users,
   UsersRound,
   Wallet,
   Percent,
@@ -47,6 +48,7 @@ import {
 } from '../utils/ridePresets';
 import { TagIconPickerModal } from './TagIconPickerModal';
 import { AddFriendModal } from './AddFriendModal';
+import { AddGroupModal } from './AddGroupModal';
 import { ParticipantsPickerModal } from './ParticipantsPickerModal';
 
 export interface AddRideModalProps {
@@ -256,9 +258,10 @@ function AddRideContent({
   const [editingTagObj, setEditingTagObj] = useState<CustomTagItem | null>(null);
   const [tagEditorPrefillName, setTagEditorPrefillName] = useState('');
 
-  // Sub-modais de participantes e novo amigo
+  // Sub-modais de participantes, novo amigo e novo grupo
   const [isParticipantsPickerOpen, setIsParticipantsPickerOpen] = useState(false);
   const [isAddFriendOpen, setIsAddFriendOpen] = useState(false);
+  const [isAddGroupOpen, setIsAddGroupOpen] = useState(false);
 
   // Modo de divisão
   const [splitMode, setSplitMode] = useState<SplitMode>(initial.splitMode);
@@ -351,7 +354,7 @@ function AddRideContent({
 
   // Registra na pilha global de modais (somente quando nenhum sub-modal está aberto)
   useModalBackHandler(
-    !isParticipantsPickerOpen && !isTagEditorOpen && !isAddFriendOpen,
+    !isParticipantsPickerOpen && !isTagEditorOpen && !isAddFriendOpen && !isAddGroupOpen,
     onClose
   );
 
@@ -535,6 +538,9 @@ function AddRideContent({
         const fIds = g.members.filter((m) => m.friend?.id).map((m) => m.friend!.id);
         if (fIds.length > 0) {
           setSelecionados(fIds);
+          if (paidByFriendId && !fIds.includes(paidByFriendId)) {
+            setPaidByFriendId('');
+          }
           setErrorMessage(null);
           if (splitMode === 'equal' || !hasCustomEdits) {
             inicializarDivisaoIgual(fIds, valorNumerico);
@@ -802,7 +808,6 @@ function AddRideContent({
     ? amigosReais.find((a) => a.id === paidByFriendId)
     : null;
   const pagadorFirstName = (pagadorAmigo?.nome || pagadorAmigo?.name || 'Amigo').split(' ')[0];
-  const grupoSelecionado = groupId ? grupos.find((g) => g.id === groupId) : null;
 
   const todayIso = getTodayDate();
   const isCustomDate = data !== todayIso;
@@ -923,7 +928,7 @@ function AddRideContent({
                       hasValor ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
                     }`}
                   />
-                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  <span className="text-xs font-bold text-[var(--text-secondary)]">
                     Valor
                   </span>
                 </div>
@@ -967,7 +972,7 @@ function AddRideContent({
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="add-ride-title-input"
-                    className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]"
+                    className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-secondary)]"
                   >
                     <FileText
                       size={14}
@@ -1121,7 +1126,7 @@ function AddRideContent({
                         hasTag ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
                       }`}
                     />
-                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    <span className="text-xs font-bold text-[var(--text-secondary)]">
                       Categoria
                     </span>
                   </div>
@@ -1267,7 +1272,7 @@ function AddRideContent({
                       hasData ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
                     }`}
                   />
-                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  <span className="text-xs font-bold text-[var(--text-secondary)]">
                     Data
                   </span>
                 </div>
@@ -1318,7 +1323,7 @@ function AddRideContent({
                       hasParticipantes ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
                     }`}
                   />
-                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  <span className="text-xs font-bold text-[var(--text-secondary)]">
                     Participantes{hasParticipantes ? ` (${qtdTotalPessoas})` : ''}
                   </span>
                 </div>
@@ -1335,41 +1340,69 @@ function AddRideContent({
               </div>
 
               <div className="space-y-2.5">
-                {grupoSelecionado && (
-                  <div className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-[var(--primary-light)] border border-[var(--primary)]/25 text-xs font-semibold text-[var(--primary)]">
-                    <div
-                      style={
-                        grupoSelecionado.avatar_url
-                          ? undefined
-                          : {
-                              backgroundColor: getGroupAvatarColor(
-                                grupoSelecionado.name || grupoSelecionado.id
-                              ),
-                            }
-                      }
-                      className="w-5 h-5 rounded-full overflow-hidden flex items-center justify-center text-[10px] font-bold text-white shrink-0"
-                    >
-                      {grupoSelecionado.avatar_url ? (
-                        <img
-                          src={grupoSelecionado.avatar_url}
-                          alt={grupoSelecionado.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        grupoSelecionado.name[0]?.toUpperCase()
-                      )}
+                {/* Linha de seleção de Racha avulso / Grupos + botão Novo Grupo */}
+                <div
+                  data-horizontal-scroll="true"
+                  className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleGroupChange('')}
+                    className={`h-10 px-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 inline-flex items-center active:scale-95 ${
+                      groupId === ''
+                        ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-xs'
+                        : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span>Racha avulso</span>
+                  </button>
+
+                  {grupos.map((g) => {
+                    const isSelectedGroup = groupId === g.id;
+                    const groupColor = getGroupAvatarColor(g.name || g.id);
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => handleGroupChange(g.id)}
+                        className={`h-10 pl-1.5 pr-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 inline-flex items-center gap-1.5 active:scale-95 ${
+                          isSelectedGroup
+                            ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-xs'
+                            : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <div
+                          style={g.avatar_url ? undefined : { backgroundColor: groupColor }}
+                          className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+                        >
+                          {g.avatar_url ? (
+                            <img
+                              src={g.avatar_url}
+                              alt={g.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            g.name[0]?.toUpperCase()
+                          )}
+                        </div>
+                        <span className="max-w-[140px] truncate">{g.name}</span>
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsAddGroupOpen(true)}
+                    aria-label="Novo grupo"
+                    title="Novo grupo"
+                    className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
+                  >
+                    <div className="relative flex items-center justify-center">
+                      <Users size={16} strokeWidth={2.1} />
+                      <Plus size={10} strokeWidth={2.8} className="-ml-1 -mt-2.5" />
                     </div>
-                    <span className="max-w-[180px] truncate">{grupoSelecionado.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => setGroupId('')}
-                      aria-label="Desvincular grupo"
-                      className="text-[var(--primary)]/80 hover:text-[var(--primary)]"
-                    >
-                      <X size={13} strokeWidth={2.4} />
-                    </button>
-                  </div>
-                )}
+                  </button>
+                </div>
 
                 <div
                   data-horizontal-scroll="true"
@@ -1449,7 +1482,7 @@ function AddRideContent({
                 <div className="space-y-2.5">
                   <div className="flex items-center gap-1.5">
                     <Wallet size={14} strokeWidth={2.2} className="text-[var(--primary)]" />
-                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    <span className="text-xs font-bold text-[var(--text-secondary)]">
                       Quem pagou
                     </span>
                   </div>
@@ -1524,7 +1557,7 @@ function AddRideContent({
                 {/* Divisão */}
                 <div className="space-y-3 pt-4 border-t border-[var(--border-color)]/70">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    <span className="text-xs font-bold text-[var(--text-secondary)]">
                       Divisão
                     </span>
                     {splitMode !== 'equal' && (
@@ -1879,6 +1912,31 @@ function AddRideContent({
               return next;
             });
             setErrorMessage(null);
+          }
+        }}
+      />
+
+      {/* Modal rápido de adicionar grupo */}
+      <AddGroupModal
+        isOpen={isAddGroupOpen}
+        onClose={() => setIsAddGroupOpen(false)}
+        onSuccess={async (novoGrupo) => {
+          await carregarDados();
+          if (novoGrupo?.id) {
+            setGroupId(novoGrupo.id);
+            const fIds = (novoGrupo.members || [])
+              .filter((m) => m.friend?.id)
+              .map((m) => m.friend!.id);
+            if (fIds.length > 0) {
+              setSelecionados(fIds);
+              if (paidByFriendId && !fIds.includes(paidByFriendId)) {
+                setPaidByFriendId('');
+              }
+              setErrorMessage(null);
+              if (splitMode === 'equal' || !hasCustomEdits) {
+                inicializarDivisaoIgual(fIds, valorNumerico);
+              }
+            }
           }
         }}
       />

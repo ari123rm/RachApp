@@ -41,7 +41,7 @@ const QUICK_GROUP_NAMES = ['Viagem', 'Churrasco', 'República', 'Rolê', 'Casa',
 interface AddGroupModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: () => void;
+  onSuccess?: (grupo?: Grupo) => void;
   groupToEdit?: Grupo | null;
   initialMode?: AddGroupMode;
 }
@@ -70,7 +70,7 @@ export function AddGroupModal({
 
 interface AddGroupFlowContentProps {
   onClose: () => void;
-  onSuccess?: () => void;
+  onSuccess?: (grupo?: Grupo) => void;
   groupToEdit?: Grupo | null;
   initialMode: AddGroupMode;
 }
@@ -214,8 +214,8 @@ function AddGroupFlowContent({
     setErro('');
     setIsJoiningByCode(true);
     try {
-      await dbService.grupos.joinByCode(clean);
-      if (onSuccess) onSuccess();
+      const joinedGroup = await dbService.grupos.joinByCode(clean);
+      if (onSuccess) onSuccess(joinedGroup);
       onClose();
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
@@ -267,20 +267,21 @@ function AddGroupFlowContent({
     }
     setIsSaving(true);
     try {
+      let savedGroup: Grupo;
       if (isEditing && groupToEdit) {
-        await dbService.grupos.update(groupToEdit.id, {
+        savedGroup = await dbService.grupos.update(groupToEdit.id, {
           name: nome.trim(),
           friendIds: selecionados,
           ...(canEditIcon ? { avatar_url: avatarUrl } : {}),
         });
       } else {
-        await dbService.grupos.create({
+        savedGroup = await dbService.grupos.create({
           name: nome.trim(),
           friendIds: selecionados,
           avatar_url: avatarUrl,
         });
       }
-      if (onSuccess) onSuccess();
+      if (onSuccess) onSuccess(savedGroup);
       onClose();
     } catch {
       showError('Não foi possível salvar o grupo agora.');
