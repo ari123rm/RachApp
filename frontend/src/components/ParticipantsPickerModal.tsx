@@ -184,23 +184,12 @@ export function ParticipantsPickerModal({
             )}
           </div>
 
-          {/* Grupos (opcional) */}
+          {/* Grupos (exibido apenas no modo Grupo RachApp) */}
           {grupos.length > 0 && (
             <div
               data-horizontal-scroll="true"
               className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide"
             >
-              <button
-                type="button"
-                onClick={() => onSelectGroup('')}
-                className={`h-8 px-3 rounded-full text-xs font-semibold border transition-colors shrink-0 active:scale-95 ${
-                  groupId === ''
-                    ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                Racha avulso
-              </button>
               {grupos.map((g) => {
                 const isSelectedGroup = groupId === g.id;
                 const groupColor = getGroupAvatarColor(g.name || g.id);

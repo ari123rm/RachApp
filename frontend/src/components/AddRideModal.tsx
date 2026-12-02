@@ -261,6 +261,9 @@ function AddRideContent({
     initial.selectedTagIconKey
   );
   const [groupId, setGroupId] = useState<string>(initial.groupId);
+  const [participantScope, setParticipantScope] = useState<'avulso' | 'grupo'>(
+    initial.groupId ? 'grupo' : 'avulso'
+  );
   const [paidByFriendId, setPaidByFriendId] = useState<string>(initial.paidByFriendId);
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
 
@@ -551,10 +554,25 @@ function AddRideContent({
     }
   };
 
-  const handleGroupChange = (newGroupId: string) => {
-    setGroupId(newGroupId);
-    if (!newGroupId) {
-      if (!includeSelf) {
+  const clearSelectedGroupAndParticipants = () => {
+    setGroupId('');
+    setIncludeSelf(true);
+    setSelecionados([]);
+    setPaidByFriendId('');
+    setHasCustomEdits(false);
+    setErrorMessage(null);
+    inicializarDivisaoIgual([], valorNumerico, true);
+  };
+
+  const handleParticipantScopeChange = (nextScope: 'avulso' | 'grupo') => {
+    if (nextScope === participantScope) return;
+    setParticipantScope(nextScope);
+    setErrorMessage(null);
+
+    if (nextScope === 'avulso') {
+      if (groupId) {
+        clearSelectedGroupAndParticipants();
+      } else if (!includeSelf) {
         setIncludeSelf(true);
         if (splitMode === 'equal' || !hasCustomEdits) {
           inicializarDivisaoIgual(selecionados, valorNumerico, true);
@@ -562,23 +580,44 @@ function AddRideContent({
       }
       return;
     }
-    const g = grupos.find((grp) => grp.id === newGroupId);
-    if (g && g.members) {
-      const fIds = g.members.filter((m) => m.friend?.id).map((m) => m.friend!.id);
-      if (fIds.length > 0) {
-        setSelecionados(fIds);
-        if (!includeSelf) {
-          if (!paidByFriendId || !fIds.includes(paidByFriendId)) {
-            setPaidByFriendId(fIds[0] || '');
-          }
-        } else if (paidByFriendId && !fIds.includes(paidByFriendId)) {
-          setPaidByFriendId('');
-        }
-        setErrorMessage(null);
-        if (splitMode === 'equal' || !hasCustomEdits) {
-          inicializarDivisaoIgual(fIds, valorNumerico, includeSelf);
-        }
+
+    // Ao entrar no modo Grupo RachApp sem grupo selecionado, começa limpo (apenas Você)
+    if (!groupId) {
+      setIncludeSelf(true);
+      setSelecionados([]);
+      setPaidByFriendId('');
+      setHasCustomEdits(false);
+      inicializarDivisaoIgual([], valorNumerico, true);
+    }
+  };
+
+  const handleGroupChange = (targetGroupId: string) => {
+    // Clicar no grupo já selecionado (ou passar vazio) deseleciona o grupo e limpa participantes (menos Você)
+    if (!targetGroupId || targetGroupId === groupId) {
+      clearSelectedGroupAndParticipants();
+      return;
+    }
+
+    setParticipantScope('grupo');
+    setGroupId(targetGroupId);
+    const g = grupos.find((grp) => grp.id === targetGroupId);
+    const fIds = (g?.members || [])
+      .filter((m) => m.friend?.id)
+      .map((m) => m.friend!.id);
+
+    setSelecionados(fIds);
+    if (!includeSelf) {
+      if (fIds.length > 0 && (!paidByFriendId || !fIds.includes(paidByFriendId))) {
+        setPaidByFriendId(fIds[0]);
+      } else if (fIds.length === 0) {
+        setPaidByFriendId('');
       }
+    } else if (paidByFriendId && !fIds.includes(paidByFriendId)) {
+      setPaidByFriendId('');
+    }
+    setErrorMessage(null);
+    if (splitMode === 'equal' || !hasCustomEdits) {
+      inicializarDivisaoIgual(fIds, valorNumerico, includeSelf);
     }
   };
 
@@ -881,11 +920,13 @@ function AddRideContent({
     [amigosOrdenados, selecionadosSet]
   );
 
-  const canExcludeSelf = Boolean(groupId);
+  const isGroupMode = participantScope === 'grupo';
+  const hasRequiredGroup = !isGroupMode || Boolean(groupId);
+  const canExcludeSelf = isGroupMode && Boolean(groupId);
   const hasValor = valorNumerico > 0;
   const hasParticipantes = includeSelf
     ? selecionados.length > 0
-    : Boolean(groupId) &&
+    : canExcludeSelf &&
       selecionados.length >= 2 &&
       Boolean(paidByFriendId) &&
       selecionados.includes(paidByFriendId);
@@ -898,7 +939,14 @@ function AddRideContent({
     (splitMode === 'percent' && Math.abs(somaPercentual - 100) <= 0.5) ||
     (splitMode === 'amount' && Math.abs(somaTotal - valorNumerico) <= 0.1);
 
-  const canSave = hasValor && hasTitulo && hasTag && hasData && hasParticipantes && isSplitValid;
+  const canSave =
+    hasValor &&
+    hasTitulo &&
+    hasTag &&
+    hasData &&
+    hasRequiredGroup &&
+    hasParticipantes &&
+    isSplitValid;
 
   const splitProgressPercent =
     splitMode === 'percent'
@@ -933,6 +981,10 @@ function AddRideContent({
     }
     if (!hasTag) {
       showError('Selecione uma categoria.');
+      return;
+    }
+    if (isGroupMode && !groupId) {
+      showError('Selecione um grupo do RachApp para continuar.');
       return;
     }
     if (!includeSelf && !groupId) {
@@ -1441,7 +1493,9 @@ function AddRideContent({
                     size={14}
                     strokeWidth={2.2}
                     className={`shrink-0 transition-colors ${
-                      hasParticipantes ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
+                      hasParticipantes && hasRequiredGroup
+                        ? 'text-[var(--primary)]'
+                        : 'text-[var(--text-secondary)]'
                     }`}
                   />
                   <span className="text-xs font-bold text-[var(--text-secondary)]">
@@ -1460,77 +1514,97 @@ function AddRideContent({
                 )}
               </div>
 
-              <div className="space-y-2.5">
-                {/* Racha avulso fixo à esquerda | divisor vertical | scroll lateral começando por + grupo */}
-                <div className="flex items-center gap-2 min-w-0">
+              <div className="space-y-3">
+                {/* Seletor de tipo: Racha avulso vs Grupo RachApp */}
+                <div className="grid grid-cols-2 gap-1 bg-[var(--bg-subtle)] p-1 rounded-2xl border border-[var(--border-color)]">
                   <button
                     type="button"
-                    onClick={() => handleGroupChange('')}
-                    className={`h-10 px-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 inline-flex items-center active:scale-95 ${
-                      groupId === ''
-                        ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-xs'
-                        : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    onClick={() => handleParticipantScopeChange('avulso')}
+                    className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] ${
+                      participantScope === 'avulso'
+                        ? 'bg-[var(--primary)] text-white shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     <span>Racha avulso</span>
                   </button>
-
-                  <div
-                    aria-hidden="true"
-                    className="w-px h-6 bg-[var(--border-color)] shrink-0"
-                  />
-
-                  <div
-                    data-horizontal-scroll="true"
-                    className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide"
+                  <button
+                    type="button"
+                    onClick={() => handleParticipantScopeChange('grupo')}
+                    className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] ${
+                      participantScope === 'grupo'
+                        ? 'bg-[var(--primary)] text-white shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => setIsAddGroupOpen(true)}
-                      aria-label="Novo grupo"
-                      title="Novo grupo"
-                      className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
-                    >
-                      <div className="relative flex items-center justify-center">
-                        <Users size={16} strokeWidth={2.1} />
-                        <Plus size={10} strokeWidth={2.8} className="-ml-1 -mt-2.5" />
-                      </div>
-                    </button>
-
-                    {grupos.map((g) => {
-                      const isSelectedGroup = groupId === g.id;
-                      const groupColor = getGroupAvatarColor(g.name || g.id);
-                      return (
-                        <button
-                          key={g.id}
-                          type="button"
-                          onClick={() => handleGroupChange(g.id)}
-                          className={`h-10 pl-1.5 pr-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 inline-flex items-center gap-1.5 active:scale-95 ${
-                            isSelectedGroup
-                              ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-xs'
-                              : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          <div
-                            style={g.avatar_url ? undefined : { backgroundColor: groupColor }}
-                            className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                          >
-                            {g.avatar_url ? (
-                              <img
-                                src={g.avatar_url}
-                                alt={g.name}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              g.name[0]?.toUpperCase()
-                            )}
-                          </div>
-                          <span className="max-w-[140px] truncate">{g.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                    <Users size={14} strokeWidth={2.2} className="shrink-0" />
+                    <span>Grupo RachApp</span>
+                  </button>
                 </div>
+
+                {/* Scroll lateral de grupos (apenas quando Grupo RachApp está selecionado) */}
+                {isGroupMode && (
+                  <div className="space-y-2 animate-fade-in">
+                    <div
+                      data-horizontal-scroll="true"
+                      className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setIsAddGroupOpen(true)}
+                        aria-label="Novo grupo"
+                        title="Novo grupo"
+                        className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
+                      >
+                        <div className="relative flex items-center justify-center">
+                          <Users size={16} strokeWidth={2.1} />
+                          <Plus size={10} strokeWidth={2.8} className="-ml-1 -mt-2.5" />
+                        </div>
+                      </button>
+
+                      {grupos.map((g) => {
+                        const isSelectedGroup = groupId === g.id;
+                        const groupColor = getGroupAvatarColor(g.name || g.id);
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => handleGroupChange(g.id)}
+                            className={`h-10 pl-1.5 pr-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 inline-flex items-center gap-1.5 active:scale-95 ${
+                              isSelectedGroup
+                                ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-xs'
+                                : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <div
+                              style={g.avatar_url ? undefined : { backgroundColor: groupColor }}
+                              className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+                            >
+                              {g.avatar_url ? (
+                                <img
+                                  src={g.avatar_url}
+                                  alt={g.name}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                g.name[0]?.toUpperCase()
+                              )}
+                            </div>
+                            <span className="max-w-[140px] truncate">{g.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {!groupId && (
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        {grupos.length === 0
+                          ? 'Crie ou entre em um grupo tocando no botão acima.'
+                          : 'Selecione 1 grupo acima para vincular este racha.'}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {/* Linha de participantes começando pelo botão + à esquerda */}
                 <div
@@ -1644,7 +1718,7 @@ function AddRideContent({
             </section>
 
             {/* BLOCO 4: QUEM PAGOU E DIVISÃO */}
-            {hasParticipantes && (
+            {hasParticipantes && hasRequiredGroup && (
               <section className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-3xl p-4 sm:p-5 space-y-5 shadow-xs animate-fade-in">
                 {/* Quem pagou */}
                 <div className="space-y-2.5">
@@ -2049,7 +2123,7 @@ function AddRideContent({
         isOpen={isParticipantsPickerOpen}
         onClose={() => setIsParticipantsPickerOpen(false)}
         amigos={amigosOrdenados}
-        grupos={grupos}
+        grupos={isGroupMode ? grupos : []}
         isLoading={isLoadingAmigos}
         selecionados={selecionados}
         groupId={groupId}
@@ -2110,23 +2184,24 @@ function AddRideContent({
         onSuccess={async (novoGrupo) => {
           await carregarDados();
           if (novoGrupo?.id) {
+            setParticipantScope('grupo');
             setGroupId(novoGrupo.id);
             const fIds = (novoGrupo.members || [])
               .filter((m) => m.friend?.id)
               .map((m) => m.friend!.id);
-            if (fIds.length > 0) {
-              setSelecionados(fIds);
-              if (!includeSelf) {
-                if (!paidByFriendId || !fIds.includes(paidByFriendId)) {
-                  setPaidByFriendId(fIds[0] || '');
-                }
-              } else if (paidByFriendId && !fIds.includes(paidByFriendId)) {
+            setSelecionados(fIds);
+            if (!includeSelf) {
+              if (fIds.length > 0 && (!paidByFriendId || !fIds.includes(paidByFriendId))) {
+                setPaidByFriendId(fIds[0]);
+              } else if (fIds.length === 0) {
                 setPaidByFriendId('');
               }
-              setErrorMessage(null);
-              if (splitMode === 'equal' || !hasCustomEdits) {
-                inicializarDivisaoIgual(fIds, valorNumerico, includeSelf);
-              }
+            } else if (paidByFriendId && !fIds.includes(paidByFriendId)) {
+              setPaidByFriendId('');
+            }
+            setErrorMessage(null);
+            if (splitMode === 'equal' || !hasCustomEdits) {
+              inicializarDivisaoIgual(fIds, valorNumerico, includeSelf);
             }
           }
         }}
