@@ -22,7 +22,6 @@ import {
   RotateCcw,
   Calendar,
   AlertCircle,
-  SlidersHorizontal,
   Tag,
   FileText,
   CircleDollarSign,
@@ -34,13 +33,11 @@ import { useModalBackHandler } from '../utils/modalBackHandler';
 import { getAvatarColor, getGroupAvatarColor } from '../utils/avatarColor';
 import {
   getCustomTags,
+  saveCustomTags,
   upsertCustomTag,
   deleteCustomTag,
-  resetCustomTagsToDefault,
   getPresetTitles,
-  addPresetTitle,
-  removePresetTitle,
-  resetPresetTitlesToDefault,
+  savePresetTitles,
   getTagIconKey,
   getIconByKey,
   inferIconKeyFromText,
@@ -251,9 +248,10 @@ function AddRideContent({
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
 
   // Títulos pré-configurados e Tags customizadas
-  const [presetTitles, setPresetTitles] = useState<string[]>(() => getPresetTitles());
+  const [titlePills, setTitlePills] = useState<Array<{ id: string; text: string }>>(() =>
+    getPresetTitles().map((text, idx) => ({ id: `title-init-${idx}`, text }))
+  );
   const [isManagingTitles, setIsManagingTitles] = useState(false);
-  const [newPresetTitleInput, setNewPresetTitleInput] = useState('');
 
   const [customTags, setCustomTags] = useState<CustomTagItem[]>(() => getCustomTags());
   const [isManagingTags, setIsManagingTags] = useState(false);
@@ -290,6 +288,9 @@ function AddRideContent({
   // Refs
   const amountInputRef = useRef<HTMLInputElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const titlePillsScrollRef = useRef<HTMLDivElement | null>(null);
+  const titlePillInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const pendingFocusTitleIdRef = useRef<string | null>(null);
   const defaultGroupAppliedRef = useRef(false);
 
   const valorNumerico = valor ? parseFloat(valor.replace(/\./g, '').replace(',', '.')) : 0;
@@ -435,21 +436,52 @@ function AddRideContent({
     }
   };
 
-  const handleAddPresetTitle = (rawTitle?: string) => {
-    const target = (rawTitle ?? newPresetTitleInput).trim();
-    if (!target) return;
-    const updated = addPresetTitle(target);
-    setPresetTitles(updated);
-    handleTitleChange(target);
-    setNewPresetTitleInput('');
+  useEffect(() => {
+    const targetId = pendingFocusTitleIdRef.current;
+    if (isManagingTitles && targetId) {
+      const inputEl = titlePillInputRefs.current[targetId];
+      if (inputEl) {
+        pendingFocusTitleIdRef.current = null;
+        titlePillsScrollRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+        inputEl.focus();
+        inputEl.select();
+      }
+    }
+  }, [titlePills, isManagingTitles]);
+
+  const commitTitlePills = useCallback((pills: Array<{ id: string; text: string }>, syncState = false) => {
+    const saved = savePresetTitles(pills.map((p) => p.text));
+    if (syncState) {
+      setTitlePills(saved.map((text, idx) => ({ id: `title-${Date.now()}-${idx}`, text })));
+    }
+  }, []);
+
+  const handleToggleManageTitles = () => {
+    if (isManagingTitles) {
+      commitTitlePills(titlePills, true);
+      setIsManagingTitles(false);
+    } else {
+      setIsManagingTitles(true);
+    }
   };
 
-  const handleRemovePresetTitle = (titleToRemove: string) => {
-    setPresetTitles(removePresetTitle(titleToRemove));
+  const handleAddNewTitlePill = () => {
+    const newId = `title-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const next = [{ id: newId, text: 'Nova' }, ...titlePills];
+    setTitlePills(next);
+    savePresetTitles(next.map((p) => p.text));
+    pendingFocusTitleIdRef.current = newId;
+    setIsManagingTitles(true);
   };
 
-  const handleResetPresetTitles = () => {
-    setPresetTitles(resetPresetTitlesToDefault());
+  const handleEditTitlePillText = (id: string, nextText: string) => {
+    setTitlePills((prev) => prev.map((p) => (p.id === id ? { ...p, text: nextText } : p)));
+  };
+
+  const handleRemoveTitlePill = (id: string) => {
+    const next = titlePills.filter((p) => p.id !== id);
+    setTitlePills(next);
+    savePresetTitles(next.map((p) => p.text));
   };
 
   const handleOpenNewTagEditor = (prefillName = '') => {
@@ -472,6 +504,31 @@ function AddRideContent({
     setTagManuallyPicked(true);
   };
 
+  const handleToggleManageTags = () => {
+    if (isManagingTags) {
+      const saved = saveCustomTags(customTags);
+      setCustomTags(saved);
+      setIsManagingTags(false);
+    } else {
+      setIsManagingTags(true);
+    }
+  };
+
+  const handleEditTagPillName = (tagId: string, nextName: string) => {
+    setCustomTags((prev) => {
+      const oldItem = prev.find((t) => t.id === tagId);
+      if (oldItem && tag.trim().toLowerCase() === oldItem.name.trim().toLowerCase()) {
+        setTag(nextName);
+      }
+      return prev.map((t) => (t.id === tagId ? { ...t, name: nextName } : t));
+    });
+  };
+
+  const handleCommitTagPills = () => {
+    const saved = saveCustomTags(customTags);
+    setCustomTags(saved);
+  };
+
   const handleDeleteCustomTag = (tagItem: CustomTagItem) => {
     const updated = deleteCustomTag(tagItem.id);
     setCustomTags(updated);
@@ -481,10 +538,6 @@ function AddRideContent({
       setTag(nextTag);
       setSelectedTagIconKey(nextIcon);
     }
-  };
-
-  const handleResetCustomTags = () => {
-    setCustomTags(resetCustomTagsToDefault());
   };
 
   const handleGroupChange = (newGroupId: string) => {
@@ -763,10 +816,6 @@ function AddRideContent({
   const todayIso = getTodayDate();
   const isCustomDate = data !== todayIso;
 
-  const canSaveCurrentTitleAsPreset =
-    titulo.trim().length > 0 &&
-    !presetTitles.some((t) => t.toLowerCase() === titulo.trim().toLowerCase());
-
   const handleSalvarCorrida = async () => {
     if (!hasValor) {
       showError('Informe o valor da despesa.');
@@ -930,30 +979,23 @@ function AddRideContent({
                     />
                     <span>Descrição</span>
                   </label>
-                  <div className="flex items-center gap-2">
-                    {canSaveCurrentTitleAsPreset && (
-                      <button
-                        type="button"
-                        onClick={() => handleAddPresetTitle(titulo)}
-                        className="text-xs font-semibold text-[var(--primary)] hover:underline inline-flex items-center gap-0.5"
-                      >
-                        <Plus size={12} strokeWidth={2.5} />
-                        <span>Fixar</span>
-                      </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleManageTitles}
+                    aria-label={isManagingTitles ? 'Concluir edição de descrições' : 'Editar atalhos de descrição'}
+                    title={isManagingTitles ? 'Concluir' : 'Editar atalhos'}
+                    className={`w-8 h-8 rounded-full border transition-colors flex items-center justify-center shrink-0 active:scale-95 ${
+                      isManagingTitles
+                        ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--primary)] hover:border-[var(--primary)]/50 border-[var(--border-color)]'
+                    }`}
+                  >
+                    {isManagingTitles ? (
+                      <Check size={14} strokeWidth={2.5} />
+                    ) : (
+                      <Pencil size={13} strokeWidth={2.2} />
                     )}
-                    <button
-                      type="button"
-                      onClick={() => setIsManagingTitles((prev) => !prev)}
-                      className={`text-xs font-semibold px-2 py-0.5 rounded-lg border transition-colors inline-flex items-center gap-1 ${
-                        isManagingTitles
-                          ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-                          : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-color)]'
-                      }`}
-                    >
-                      <Pencil size={10} strokeWidth={2.2} />
-                      <span>{isManagingTitles ? 'OK' : 'Atalhos'}</span>
-                    </button>
-                  </div>
+                  </button>
                 </div>
 
                 <div className="bg-[var(--bg-subtle)] border border-[var(--border-color)] focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary-focus-ring)] rounded-2xl h-13 px-4 flex items-center gap-2 transition-colors">
@@ -978,84 +1020,80 @@ function AddRideContent({
                   )}
                 </div>
 
-                {/* Atalhos de descrição em linha única rolável */}
+                {/* Pílulas de descrição em linha única rolável */}
                 <div
+                  ref={titlePillsScrollRef}
                   data-horizontal-scroll="true"
-                  className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide"
+                  className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide"
                 >
-                  {presetTitles.map((sugestao) => {
-                    const isSelected = titulo.trim().toLowerCase() === sugestao.toLowerCase();
+                  <button
+                    type="button"
+                    onClick={handleAddNewTitlePill}
+                    aria-label="Novo atalho de descrição"
+                    title="Novo atalho"
+                    className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
+                  >
+                    <Plus size={16} strokeWidth={2.5} />
+                  </button>
+
+                  {titlePills.map((pill) => {
+                    const isSelected =
+                      !isManagingTitles &&
+                      titulo.trim().toLowerCase() === pill.text.trim().toLowerCase();
+
+                    if (isManagingTitles) {
+                      return (
+                        <div
+                          key={pill.id}
+                          className="h-10 pl-3.5 pr-2 rounded-full bg-[var(--bg-subtle)] border border-[var(--primary)]/50 focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary-focus-ring)] text-[var(--text-primary)] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                        >
+                          <input
+                            ref={(el) => {
+                              titlePillInputRefs.current[pill.id] = el;
+                            }}
+                            type="text"
+                            value={pill.text}
+                            onChange={(e) => handleEditTitlePillText(pill.id, e.target.value)}
+                            onBlur={() => commitTitlePills(titlePills, false)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                (e.currentTarget as HTMLInputElement).blur();
+                              }
+                            }}
+                            style={{ width: `${Math.max(4, pill.text.length + 1)}ch` }}
+                            className="bg-transparent outline-none text-xs font-semibold text-[var(--text-primary)] min-w-[36px] max-w-[160px]"
+                            aria-label="Editar atalho de descrição"
+                          />
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handleRemoveTitlePill(pill.id)}
+                            aria-label={`Remover "${pill.text}"`}
+                            className="w-6 h-6 rounded-full text-[var(--text-secondary)] hover:text-[#F43F5E] flex items-center justify-center shrink-0 transition-colors"
+                          >
+                            <X size={13} strokeWidth={2.5} />
+                          </button>
+                        </div>
+                      );
+                    }
+
                     return (
-                      <div
-                        key={sugestao}
-                        className={`inline-flex items-center rounded-full text-xs font-semibold border transition-colors shrink-0 ${
+                      <button
+                        key={pill.id}
+                        type="button"
+                        onClick={() => handleTitleChange(pill.text)}
+                        className={`h-10 px-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 inline-flex items-center active:scale-95 ${
                           isSelected
-                            ? 'bg-[var(--primary)] border-[var(--primary)] text-white'
+                            ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-xs'
                             : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => handleTitleChange(sugestao)}
-                          className="px-3 py-1.5 active:scale-95"
-                        >
-                          {sugestao}
-                        </button>
-                        {isManagingTitles && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemovePresetTitle(sugestao)}
-                            className={`pr-2 pl-0.5 py-1.5 ${
-                              isSelected ? 'text-white' : 'text-[#F43F5E]'
-                            }`}
-                            title={`Remover "${sugestao}"`}
-                          >
-                            <X size={12} strokeWidth={2.5} />
-                          </button>
-                        )}
-                      </div>
+                        <span>{pill.text}</span>
+                      </button>
                     );
                   })}
                 </div>
-
-                {isManagingTitles && (
-                  <div className="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] space-y-2">
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        placeholder="Novo atalho..."
-                        value={newPresetTitleInput}
-                        onChange={(e) => setNewPresetTitleInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddPresetTitle();
-                          }
-                        }}
-                        className="flex-1 h-10 px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] focus:border-[var(--primary)] text-sm text-[var(--text-primary)] outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleAddPresetTitle()}
-                        disabled={!newPresetTitleInput.trim()}
-                        className="h-10 px-3.5 rounded-xl bg-[var(--primary)] text-white text-xs font-semibold disabled:opacity-40 inline-flex items-center gap-1 shrink-0"
-                      >
-                        <Plus size={14} strokeWidth={2.5} />
-                        <span>Add</span>
-                      </button>
-                    </div>
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={handleResetPresetTitles}
-                        className="text-xs text-[var(--primary)] hover:underline inline-flex items-center gap-1 font-semibold"
-                      >
-                        <RotateCcw size={11} strokeWidth={2} />
-                        <span>Restaurar padrões</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Categoria */}
@@ -1067,102 +1105,116 @@ function AddRideContent({
                       Categoria
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenNewTagEditor('')}
-                      className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-[var(--primary-light)] text-[var(--primary)] inline-flex items-center gap-1"
-                    >
-                      <Plus size={11} strokeWidth={2.5} />
-                      <span>Nova</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsManagingTags((prev) => !prev)}
-                      className={`text-xs font-semibold px-2 py-0.5 rounded-lg border transition-colors inline-flex items-center gap-1 ${
-                        isManagingTags
-                          ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-                          : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-color)]'
-                      }`}
-                    >
-                      <SlidersHorizontal size={10} strokeWidth={2.2} />
-                      <span>{isManagingTags ? 'OK' : 'Editar'}</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleManageTags}
+                    aria-label={isManagingTags ? 'Concluir edição de categorias' : 'Editar categorias'}
+                    title={isManagingTags ? 'Concluir' : 'Editar categorias'}
+                    className={`w-8 h-8 rounded-full border transition-colors flex items-center justify-center shrink-0 active:scale-95 ${
+                      isManagingTags
+                        ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--primary)] hover:border-[var(--primary)]/50 border-[var(--border-color)]'
+                    }`}
+                  >
+                    {isManagingTags ? (
+                      <Check size={14} strokeWidth={2.5} />
+                    ) : (
+                      <Pencil size={13} strokeWidth={2.2} />
+                    )}
+                  </button>
                 </div>
 
+                {/* Pílulas de categoria no mesmo padrão visual das descrições */}
                 <div
                   data-horizontal-scroll="true"
                   className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide"
                 >
+                  <button
+                    type="button"
+                    onClick={() => handleOpenNewTagEditor('')}
+                    aria-label="Nova categoria"
+                    title="Nova categoria"
+                    className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
+                  >
+                    <Plus size={16} strokeWidth={2.5} />
+                  </button>
+
                   {customTags.map((tagItem) => {
-                    const isSelected = tag.trim().toLowerCase() === tagItem.name.toLowerCase();
+                    const isSelected =
+                      !isManagingTags &&
+                      tag.trim().toLowerCase() === tagItem.name.trim().toLowerCase();
+
+                    if (isManagingTags) {
+                      return (
+                        <div
+                          key={tagItem.id}
+                          className="h-10 pl-2.5 pr-2 rounded-full bg-[var(--bg-subtle)] border border-[var(--primary)]/50 focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary-focus-ring)] text-[var(--text-primary)] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                        >
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handleOpenEditTagEditor(tagItem)}
+                            title={`Alterar ícone de "${tagItem.name}"`}
+                            className="w-6 h-6 rounded-full text-[var(--primary)] hover:bg-[var(--primary-light)] flex items-center justify-center shrink-0 transition-colors"
+                          >
+                            {createElement(getIconByKey(tagItem.iconKey), {
+                              size: 14,
+                              strokeWidth: 2.2,
+                            })}
+                          </button>
+                          <input
+                            type="text"
+                            value={tagItem.name}
+                            onChange={(e) => handleEditTagPillName(tagItem.id, e.target.value)}
+                            onBlur={handleCommitTagPills}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                (e.currentTarget as HTMLInputElement).blur();
+                              }
+                            }}
+                            style={{ width: `${Math.max(4, tagItem.name.length + 1)}ch` }}
+                            className="bg-transparent outline-none text-xs font-semibold text-[var(--text-primary)] min-w-[36px] max-w-[160px]"
+                            aria-label="Editar nome da categoria"
+                          />
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handleDeleteCustomTag(tagItem)}
+                            aria-label={`Excluir "${tagItem.name}"`}
+                            className="w-6 h-6 rounded-full text-[var(--text-secondary)] hover:text-[#F43F5E] flex items-center justify-center shrink-0 transition-colors"
+                          >
+                            <X size={13} strokeWidth={2.5} />
+                          </button>
+                        </div>
+                      );
+                    }
+
                     return (
-                      <div
+                      <button
                         key={tagItem.id}
-                        className={`inline-flex items-center rounded-xl text-xs font-semibold border transition-colors shrink-0 ${
+                        type="button"
+                        onClick={() => {
+                          setTag(tagItem.name);
+                          setSelectedTagIconKey(tagItem.iconKey);
+                          setTagManuallyPicked(true);
+                        }}
+                        className={`h-10 px-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 inline-flex items-center gap-1.5 active:scale-95 ${
                           isSelected
                             ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-xs'
                             : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTag(tagItem.name);
-                            setSelectedTagIconKey(tagItem.iconKey);
-                            setTagManuallyPicked(true);
-                          }}
-                          className="h-10 px-3.5 inline-flex items-center gap-1.5 active:scale-95"
-                        >
-                          {createElement(getIconByKey(tagItem.iconKey), {
-                            size: 15,
-                            strokeWidth: 2,
-                            className: isSelected ? 'text-white' : 'text-[var(--primary)]',
-                          })}
-                          <span>{tagItem.name}</span>
-                        </button>
-                        {isManagingTags && (
-                          <div className="flex items-center pr-1.5 gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditTagEditor(tagItem)}
-                              className={`p-1 rounded ${
-                                isSelected ? 'text-white' : 'text-[var(--text-secondary)]'
-                              }`}
-                              title={`Editar "${tagItem.name}"`}
-                            >
-                              <Pencil size={11} strokeWidth={2.2} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteCustomTag(tagItem)}
-                              className={`p-1 rounded ${
-                                isSelected ? 'text-white' : 'text-[#F43F5E]'
-                              }`}
-                              title={`Excluir "${tagItem.name}"`}
-                            >
-                              <X size={12} strokeWidth={2.5} />
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                        {createElement(getIconByKey(tagItem.iconKey), {
+                          size: 15,
+                          strokeWidth: 2,
+                          className: isSelected ? 'text-white' : 'text-[var(--primary)]',
+                        })}
+                        <span>{tagItem.name}</span>
+                      </button>
                     );
                   })}
                 </div>
-
-                {isManagingTags && (
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={handleResetCustomTags}
-                      className="text-xs text-[var(--primary)] hover:underline inline-flex items-center gap-1 font-semibold"
-                    >
-                      <RotateCcw size={11} strokeWidth={2} />
-                      <span>Restaurar padrões</span>
-                    </button>
-                  </div>
-                )}
               </div>
 
               {/* Data */}
