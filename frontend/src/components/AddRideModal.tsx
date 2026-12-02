@@ -1537,72 +1537,61 @@ function AddRideContent({
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    <Users size={14} strokeWidth={2.2} className="shrink-0" />
                     <span>Grupo RachApp</span>
                   </button>
                 </div>
 
                 {/* Scroll lateral de grupos (apenas quando Grupo RachApp está selecionado) */}
                 {isGroupMode && (
-                  <div className="space-y-2 animate-fade-in">
-                    <div
-                      data-horizontal-scroll="true"
-                      className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide"
+                  <div
+                    data-horizontal-scroll="true"
+                    className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide animate-fade-in"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setIsAddGroupOpen(true)}
+                      aria-label="Novo grupo"
+                      title="Novo grupo"
+                      className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
                     >
-                      <button
-                        type="button"
-                        onClick={() => setIsAddGroupOpen(true)}
-                        aria-label="Novo grupo"
-                        title="Novo grupo"
-                        className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
-                      >
-                        <div className="relative flex items-center justify-center">
-                          <Users size={16} strokeWidth={2.1} />
-                          <Plus size={10} strokeWidth={2.8} className="-ml-1 -mt-2.5" />
-                        </div>
-                      </button>
+                      <div className="relative flex items-center justify-center">
+                        <Users size={16} strokeWidth={2.1} />
+                        <Plus size={10} strokeWidth={2.8} className="-ml-1 -mt-2.5" />
+                      </div>
+                    </button>
 
-                      {grupos.map((g) => {
-                        const isSelectedGroup = groupId === g.id;
-                        const groupColor = getGroupAvatarColor(g.name || g.id);
-                        return (
-                          <button
-                            key={g.id}
-                            type="button"
-                            onClick={() => handleGroupChange(g.id)}
-                            className={`h-10 pl-1.5 pr-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 inline-flex items-center gap-1.5 active:scale-95 ${
-                              isSelectedGroup
-                                ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-xs'
-                                : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                            }`}
+                    {grupos.map((g) => {
+                      const isSelectedGroup = groupId === g.id;
+                      const groupColor = getGroupAvatarColor(g.name || g.id);
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => handleGroupChange(g.id)}
+                          className={`h-10 pl-1.5 pr-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 inline-flex items-center gap-1.5 active:scale-95 ${
+                            isSelectedGroup
+                              ? 'bg-[var(--primary)] border-[var(--primary)] text-white shadow-xs'
+                              : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <div
+                            style={g.avatar_url ? undefined : { backgroundColor: groupColor }}
+                            className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center text-[11px] font-bold text-white shrink-0"
                           >
-                            <div
-                              style={g.avatar_url ? undefined : { backgroundColor: groupColor }}
-                              className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                            >
-                              {g.avatar_url ? (
-                                <img
-                                  src={g.avatar_url}
-                                  alt={g.name}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                g.name[0]?.toUpperCase()
-                              )}
-                            </div>
-                            <span className="max-w-[140px] truncate">{g.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {!groupId && (
-                      <p className="text-xs text-[var(--text-secondary)]">
-                        {grupos.length === 0
-                          ? 'Crie ou entre em um grupo tocando no botão acima.'
-                          : 'Selecione 1 grupo acima para vincular este racha.'}
-                      </p>
-                    )}
+                            {g.avatar_url ? (
+                              <img
+                                src={g.avatar_url}
+                                alt={g.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              g.name[0]?.toUpperCase()
+                            )}
+                          </div>
+                          <span className="max-w-[140px] truncate">{g.name}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
