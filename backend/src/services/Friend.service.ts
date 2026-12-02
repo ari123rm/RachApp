@@ -1077,6 +1077,7 @@ export class FriendService {
       let voceDeve = 0; // Quanto Você deve para o amigo
 
       for (const exp of allUserExpenses!) {
+        if (exp.self_status === 'REJECTED') continue;
         const part = exp.participants?.find((p: any) => p.friend_id === friend.id);
         if (!exp.paid_by_friend_id) {
           // Você pagou: amigo te deve a parte dele

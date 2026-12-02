@@ -740,7 +740,9 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
       );
 
       const corridaParticipantes = [
-        { id: 0, nome: 'Você', cor: '#0F766E', avatar_url: myConfig.avatar_url },
+        ...(!userStatus.isNonParticipant
+          ? [{ id: 0, nome: 'Você', cor: '#0F766E', avatar_url: myConfig.avatar_url }]
+          : []),
         ...(corridaCompleta.participantesIds || []).map((pid: string, idx: number) => {
           const f = todosAmigos.find((a) => a.id === pid);
           return {
@@ -779,10 +781,10 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
       const hasRecusados = (item.corridaCompleta.recusados?.length || 0) > 0;
       const isInvitePending =
         item.corridaCompleta.selfStatus === 'PENDING' &&
-        Boolean(item.corridaCompleta.paidByFriendId);
+        item.corridaCompleta.isCreator === false;
       const isSelfRejected =
         item.corridaCompleta.selfStatus === 'REJECTED' &&
-        Boolean(item.corridaCompleta.paidByFriendId);
+        item.corridaCompleta.isCreator === false;
 
       if (item.userStatus.amountYouOwe > 0.005 && !isSelfRejected) {
         aPagar++;
@@ -831,10 +833,10 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
       const hasRecusados = (item.corridaCompleta.recusados?.length || 0) > 0;
       const isInvitePending =
         item.corridaCompleta.selfStatus === 'PENDING' &&
-        Boolean(item.corridaCompleta.paidByFriendId);
+        item.corridaCompleta.isCreator === false;
       const isSelfRejected =
         item.corridaCompleta.selfStatus === 'REJECTED' &&
-        Boolean(item.corridaCompleta.paidByFriendId);
+        item.corridaCompleta.isCreator === false;
 
       if (filtroStatusGrupo === 'a_pagar') {
         return item.userStatus.amountYouOwe > 0.005 && !isSelfRejected;

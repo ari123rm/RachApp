@@ -76,7 +76,7 @@ export function RidesCalendarView({
       if (!key) continue;
       const st = getRideStatusForUser(c, allCorridas, amigos, nettingCache);
       const hasRecusados = (c.recusados?.length || 0) > 0;
-      const isInvitePending = c.selfStatus === 'PENDING' && Boolean(c.paidByFriendId);
+      const isInvitePending = c.selfStatus === 'PENDING' && c.isCreator === false;
 
       const existing = map.get(key) || {
         rides: [],
@@ -394,7 +394,9 @@ export function RidesCalendarView({
                   selfStatus={corrida.selfStatus}
                   recusados={corrida.recusados}
                   participantes={[
-                    { id: 0, nome: 'Você', cor: '#0F766E', avatar_url: myAvatarUrl },
+                    ...(!userStatus.isNonParticipant
+                      ? [{ id: 0, nome: 'Você', cor: '#0F766E', avatar_url: myAvatarUrl }]
+                      : []),
                     ...getParticipantesCompletos(corrida.participantesIds).map((a, idx) => ({
                       id: a.id || idx + 1,
                       nome: a.nome || 'Amigo',

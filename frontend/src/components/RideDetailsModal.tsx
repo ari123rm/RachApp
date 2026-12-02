@@ -171,7 +171,22 @@ export function RideDetailsModal({
       : participantes;
 
   const valorNumerico = Number(activeRide.valorTotal || 0);
-  const totalPessoas = (activeRide.participantesIds?.length || effectiveParticipantes.length) + 1;
+  const voceEhPagador = !activeRide.paidByFriendId;
+  const somaPartesAmigos = Object.values(activeRide.valoresDevidos || {}).reduce(
+    (acc, v) => acc + Number(v || 0),
+    0
+  );
+  const voceParticipa =
+    voceEhPagador ||
+    (activeRide.selfAmountOwed !== undefined && activeRide.selfAmountOwed !== null
+      ? Number(activeRide.selfAmountOwed) > 0.005
+      : !(
+          valorNumerico > 0 &&
+          (Math.abs(somaPartesAmigos - valorNumerico) <= 0.1 ||
+            somaPartesAmigos >= valorNumerico - 0.1)
+        ));
+  const totalPessoas =
+    (activeRide.participantesIds?.length || effectiveParticipantes.length) + (voceParticipa ? 1 : 0);
   const valorDivididoPadrao = totalPessoas > 0 ? valorNumerico / totalPessoas : valorNumerico;
 
   const obterParteAmigo = (amigoId: string): number => {
@@ -181,8 +196,11 @@ export function RideDetailsModal({
     return valorDivididoPadrao;
   };
 
-  const minhaParte =
-    activeRide.selfAmountOwed !== undefined ? Number(activeRide.selfAmountOwed) : valorDivididoPadrao;
+  const minhaParte = voceParticipa
+    ? activeRide.selfAmountOwed !== undefined
+      ? Number(activeRide.selfAmountOwed)
+      : valorDivididoPadrao
+    : 0;
   const meuValorPago = Number(activeRide.selfAmountPaid || 0);
 
   const formatarDataBR = (iso: string) => {
@@ -192,7 +210,6 @@ export function RideDetailsModal({
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   };
 
-  const voceEhPagador = !activeRide.paidByFriendId;
   const selfNetting = nettingMap.get('self');
   const isSelfQuitado = voceEhPagador || meuValorPago >= minhaParte - 0.01 || !!selfNetting?.isQuitada;
   const pagadorAmigo = effectiveParticipantes.find((p: any) => p.id === activeRide.paidByFriendId);
@@ -327,8 +344,8 @@ export function RideDetailsModal({
   };
 
   const showPendingInvite =
-    activeRide.selfStatus === 'PENDING' && !voceEhPagador && activeRide.isCreator === false;
-  const isSelfRejected = activeRide.selfStatus === 'REJECTED' && !voceEhPagador;
+    activeRide.selfStatus === 'PENDING' && activeRide.isCreator === false;
+  const isSelfRejected = activeRide.selfStatus === 'REJECTED' && activeRide.isCreator === false;
   const isSelfSettled = meuValorPago >= minhaParte - 0.01;
   const recusadosList = activeRide.recusados || [];
 
@@ -494,11 +511,23 @@ export function RideDetailsModal({
                     Convite de racha pendente
                   </p>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
-                    Sua parte neste racha é de{' '}
-                    <strong className="text-[var(--text-primary)]">
-                      R$ {moneyConverter(minhaParte)}
-                    </strong>
-                    . Se você recusar, esse valor ficará pendente para os demais participantes (sem redistribuição).
+                    {voceEhPagador ? (
+                      <>
+                        {creatorFirstName} registrou este racha com você como pagador (sua parte:{' '}
+                        <strong className="text-[var(--text-primary)]">
+                          R$ {moneyConverter(minhaParte)}
+                        </strong>
+                        ). Confirme se você realmente pagou esta despesa.
+                      </>
+                    ) : (
+                      <>
+                        Sua parte neste racha é de{' '}
+                        <strong className="text-[var(--text-primary)]">
+                          R$ {moneyConverter(minhaParte)}
+                        </strong>
+                        . Se você recusar, esse valor ficará pendente para os demais participantes (sem redistribuição).
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -506,10 +535,10 @@ export function RideDetailsModal({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  disabled={isRespondingInvite || isSelfSettled}
+                  disabled={isRespondingInvite || (!voceEhPagador && isSelfSettled)}
                   onClick={handleRejectRide}
                   title={
-                    isSelfSettled
+                    !voceEhPagador && isSelfSettled
                       ? 'Não é possível recusar um racha já quitado'
                       : 'Recusar participação neste racha'
                   }
@@ -591,11 +620,9 @@ export function RideDetailsModal({
                   valorNumerico > 0 ? ((valorParte / valorNumerico) * 100).toFixed(1) : '0';
                 const valorPago = activeRide.pagamentos?.[p.id] || 0;
                 const isFriendPayer = activeRide.paidByFriendId === p.id;
-                const partStatus = isFriendPayer
-                  ? 'ACCEPTED'
-                  : activeRide.statusParticipantes?.[p.id] || 'ACCEPTED';
-                const isRejectedPart = !isFriendPayer && partStatus === 'REJECTED';
-                const isPendingPart = !isFriendPayer && partStatus === 'PENDING';
+                const partStatus = activeRide.statusParticipantes?.[p.id] || 'ACCEPTED';
+                const isRejectedPart = partStatus === 'REJECTED';
+                const isPendingPart = partStatus === 'PENDING';
                 const pNetting = nettingMap.get(p.id);
                 const isQuitado =
                   !isRejectedPart &&
@@ -792,8 +819,15 @@ export function RideDetailsModal({
                 );
               })}
 
-              {/* Card Você */}
-              {(() => {
+              {/* Card Você (exibido apenas quando Você participa da divisão) */}
+              {!voceParticipa ? (
+                <div className="p-3.5 rounded-2xl bg-[var(--bg-subtle)] border border-dashed border-[var(--border-color)] text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Você não participa da divisão deste racha
+                  {activeRide.isCreator !== false
+                    ? ' · Os participantes confirmam pelo aceite de racha.'
+                    : '.'}
+                </div>
+              ) : (() => {
                 const selfReceiptUrl = voceEhPagador ? null : activeRide.selfReceiptUrl || null;
                 const selfReceipts = parseReceiptUrls(selfReceiptUrl);
                 return (

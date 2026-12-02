@@ -24,6 +24,10 @@ interface ParticipantsPickerModalProps {
   isLoading: boolean;
   selecionados: string[];
   groupId: string;
+  includeSelf?: boolean;
+  canExcludeSelf?: boolean;
+  onToggleIncludeSelf?: () => void;
+  myAvatarUrl?: string | null;
   onToggleAmigo: (id: string) => void;
   onSelectGroup: (groupId: string) => void;
   onToggleSelectAll: () => void;
@@ -42,6 +46,10 @@ export function ParticipantsPickerModal({
   isLoading,
   selecionados,
   groupId,
+  includeSelf = true,
+  canExcludeSelf = false,
+  onToggleIncludeSelf,
+  myAvatarUrl = null,
   onToggleAmigo,
   onSelectGroup,
   onToggleSelectAll,
@@ -57,6 +65,7 @@ export function ParticipantsPickerModal({
   const sheetRef = useModalBackHandler(isOpen && !isSubModalOpen, onClose);
 
   const selecionadosSet = useMemo(() => new Set(selecionados), [selecionados]);
+  const totalParticipantesSelecionados = selecionados.length + (includeSelf ? 1 : 0);
 
   const totalFavoritos = useMemo(
     () => amigos.filter((a) => a.favorito || a.is_favorite).length,
@@ -117,10 +126,15 @@ export function ParticipantsPickerModal({
                 >
                   Participantes
                 </h3>
-                {selecionados.length > 0 && (
+                {(selecionados.length > 0 || (canExcludeSelf && !includeSelf)) && (
                   <p className="text-xs text-[var(--primary)] font-semibold">
-                    {selecionados.length}{' '}
-                    {selecionados.length === 1 ? 'amigo selecionado' : 'amigos selecionados'}
+                    {canExcludeSelf
+                      ? `${totalParticipantesSelecionados} ${
+                          totalParticipantesSelecionados === 1 ? 'participante' : 'participantes'
+                        }${!includeSelf ? ' · sem Você' : ''}`
+                      : `${selecionados.length} ${
+                          selecionados.length === 1 ? 'amigo selecionado' : 'amigos selecionados'
+                        }`}
                   </p>
                 )}
               </div>
@@ -185,7 +199,7 @@ export function ParticipantsPickerModal({
                     : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                Avulso
+                Racha avulso
               </button>
               {grupos.map((g) => {
                 const isSelectedGroup = groupId === g.id;
@@ -289,6 +303,59 @@ export function ParticipantsPickerModal({
 
         {/* Lista rolável de amigos */}
         <div className="flex-1 overflow-y-auto px-5 py-3 space-y-2">
+          {/* Opção de incluir/remover Você quando o racha está vinculado a um grupo */}
+          {canExcludeSelf &&
+            onToggleIncludeSelf &&
+            (!busca.trim() ||
+              'você'.includes(busca.trim().toLowerCase()) ||
+              'voce'.includes(busca.trim().toLowerCase())) &&
+            (filtro === 'todos' || (filtro === 'selecionados' && includeSelf)) && (
+              <button
+                type="button"
+                onClick={onToggleIncludeSelf}
+                className={`w-full flex items-center justify-between gap-3 p-3 rounded-2xl border text-left transition-colors active:scale-[0.99] ${
+                  includeSelf
+                    ? 'bg-[var(--primary-light)] border-[var(--primary)]'
+                    : 'bg-[var(--bg-subtle)] border-[var(--border-color)] hover:border-[var(--primary)]/40'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-full overflow-hidden bg-[var(--primary)] flex items-center justify-center font-display font-bold text-white text-sm shrink-0">
+                    {myAvatarUrl ? (
+                      <img src={myAvatarUrl} alt="Você" className="w-full h-full object-cover" />
+                    ) : (
+                      'V'
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <span className="font-display font-semibold text-sm text-[var(--text-primary)] block truncate">
+                      Você
+                    </span>
+                    {includeSelf && splitMode === 'equal' && hasValor ? (
+                      <span className="text-xs font-semibold text-[var(--primary)] tabular-nums">
+                        R$ {moneyConverter(valorPorPessoaIgual)}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-[var(--text-secondary)] block truncate">
+                        {includeSelf
+                          ? 'Toque para registrar sem você (grupo)'
+                          : 'Fora da divisão · participantes confirmarão via aceite'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div
+                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                    includeSelf
+                      ? 'bg-[var(--primary)] text-white'
+                      : 'border-2 border-[var(--border-color)] bg-[var(--bg-surface)]'
+                  }`}
+                >
+                  {includeSelf && <Check size={13} strokeWidth={2.8} />}
+                </div>
+              </button>
+            )}
           {isLoading ? (
             <div className="py-10 text-center text-xs text-[var(--text-secondary)]">
               Carregando amigos...

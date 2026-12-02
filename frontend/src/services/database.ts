@@ -1819,14 +1819,31 @@ export const dbService = {
       const session = await queryOne<any>('SELECT user_id, name FROM auth_session WHERE id = 1');
       const id = generateUUID();
       const uniqueParticipants = Array.from(new Set(novaCorrida.participantesIds));
-      const totalPeople = uniqueParticipants.length + 1;
-      const defaultSplit = Number((Number(novaCorrida.valorTotal) / totalPeople).toFixed(2));
-      const selfOwed =
-        novaCorrida.selfAmountOwed !== undefined
-          ? Number(Number(novaCorrida.selfAmountOwed).toFixed(2))
-          : defaultSplit;
-      const dateStr = toIsoDateOnly(novaCorrida.data);
       const paidByFriendId = novaCorrida.paidByFriendId || null;
+      const isCreatorNotParticipant =
+        novaCorrida.selfAmountOwed !== undefined &&
+        Number(novaCorrida.selfAmountOwed) <= 0.005 &&
+        Boolean(paidByFriendId);
+
+      if (isCreatorNotParticipant) {
+        if (!novaCorrida.groupId) {
+          throw new Error('Só é possível criar um racha sem você dentro de um grupo.');
+        }
+        if (uniqueParticipants.length < 2) {
+          throw new Error('Selecione pelo menos 2 participantes quando você não participa do racha.');
+        }
+      }
+
+      const totalPeople = isCreatorNotParticipant
+        ? uniqueParticipants.length
+        : uniqueParticipants.length + 1;
+      const defaultSplit = Number((Number(novaCorrida.valorTotal) / Math.max(1, totalPeople)).toFixed(2));
+      const selfOwed = isCreatorNotParticipant
+        ? 0
+        : novaCorrida.selfAmountOwed !== undefined
+        ? Number(Number(novaCorrida.selfAmountOwed).toFixed(2))
+        : defaultSplit;
+      const dateStr = toIsoDateOnly(novaCorrida.data);
 
       await runSQL(
         `INSERT INTO expenses (
@@ -1872,7 +1889,11 @@ export const dbService = {
           'SELECT has_account FROM friends WHERE id = ?',
           [friendId]
         );
-        const initialStatus: 'PENDING' | 'ACCEPTED' = isPayer
+        const initialStatus: 'PENDING' | 'ACCEPTED' = isCreatorNotParticipant
+          ? friendRow?.has_account
+            ? 'PENDING'
+            : 'ACCEPTED'
+          : isPayer
           ? 'ACCEPTED'
           : friendRow?.has_account
           ? 'PENDING'
@@ -1970,27 +1991,48 @@ export const dbService = {
       });
 
       const uniqueParticipants = Array.from(new Set(dados.participantesIds));
-      const totalPeople = uniqueParticipants.length + 1;
-      const defaultSplit = Number((Number(dados.valorTotal) / totalPeople).toFixed(2));
-      const selfOwed =
-        dados.selfAmountOwed !== undefined
-          ? Number(Number(dados.selfAmountOwed).toFixed(2))
-          : defaultSplit;
-      const dateStr = toIsoDateOnly(dados.data);
       const paidByFriendId =
         dados.paidByFriendId !== undefined ? dados.paidByFriendId || null : existing.paid_by_friend_id;
+      const effectiveGroupId = dados.groupId !== undefined ? dados.groupId || null : existing.group_id;
+      const wasCreatorNotParticipant =
+        Number(existing.self_amount_owed || 0) <= 0.005 && Boolean(existing.paid_by_friend_id);
+      const isCreatorNotParticipant =
+        dados.selfAmountOwed !== undefined
+          ? Number(dados.selfAmountOwed) <= 0.005 && Boolean(paidByFriendId)
+          : wasCreatorNotParticipant && Boolean(paidByFriendId);
+
+      if (isCreatorNotParticipant) {
+        if (!effectiveGroupId) {
+          throw new Error('Só é possível criar um racha sem você dentro de um grupo.');
+        }
+        if (uniqueParticipants.length < 2) {
+          throw new Error('Selecione pelo menos 2 participantes quando você não participa do racha.');
+        }
+      }
+
+      const totalPeople = isCreatorNotParticipant
+        ? uniqueParticipants.length
+        : uniqueParticipants.length + 1;
+      const defaultSplit = Number((Number(dados.valorTotal) / Math.max(1, totalPeople)).toFixed(2));
+      const selfOwed = isCreatorNotParticipant
+        ? 0
+        : dados.selfAmountOwed !== undefined
+        ? Number(Number(dados.selfAmountOwed).toFixed(2))
+        : defaultSplit;
+      const dateStr = toIsoDateOnly(dados.data);
 
       await runSQL(
         `UPDATE expenses
-         SET group_id = ?, paid_by_friend_id = ?, title = ?, tag = ?, total_amount = ?, self_amount_owed = ?, expense_date = ?, synced = 0
+         SET group_id = ?, paid_by_friend_id = ?, title = ?, tag = ?, total_amount = ?, self_amount_owed = ?, self_amount_paid = ?, expense_date = ?, synced = 0
          WHERE id = ?`,
         [
-          dados.groupId !== undefined ? dados.groupId || null : existing.group_id,
+          effectiveGroupId,
           paidByFriendId,
           dados.titulo.trim(),
           (dados.tag || 'Uber').trim(),
           Number(dados.valorTotal),
           selfOwed,
+          paidByFriendId ? (isCreatorNotParticipant ? 0 : Number(existing.self_amount_paid || 0)) : selfOwed,
           dateStr,
           id,
         ],
@@ -2020,17 +2062,23 @@ export const dbService = {
         pagamentos[friendId] = paidVal;
 
         const prevStatus = prevStatusMap.get(friendId);
-        const friendRow = !prevStatus
-          ? await queryOne<{ name?: string; has_account?: number }>(
-              'SELECT name, has_account FROM friends WHERE id = ?',
-              [friendId]
-            )
-          : await queryOne<{ name?: string }>('SELECT name FROM friends WHERE id = ?', [friendId]);
-        const nextStatus: 'PENDING' | 'ACCEPTED' | 'REJECTED' = isPayer
-          ? 'ACCEPTED'
+        const friendRow = await queryOne<{ name?: string; has_account?: number }>(
+          'SELECT name, has_account FROM friends WHERE id = ?',
+          [friendId]
+        );
+        const shouldForcePendingNow =
+          !wasCreatorNotParticipant && isCreatorNotParticipant && Boolean(friendRow?.has_account);
+        const nextStatus: 'PENDING' | 'ACCEPTED' | 'REJECTED' = shouldForcePendingNow
+          ? 'PENDING'
           : prevStatus
           ? prevStatus
-          : (friendRow as any)?.has_account
+          : isCreatorNotParticipant
+          ? friendRow?.has_account
+            ? 'PENDING'
+            : 'ACCEPTED'
+          : isPayer
+          ? 'ACCEPTED'
+          : friendRow?.has_account
           ? 'PENDING'
           : 'ACCEPTED';
         statusParticipantes[friendId] = nextStatus;
@@ -2156,7 +2204,8 @@ export const dbService = {
         throw new Error('O criador do racha não pode recusá-lo; exclua ou edite o racha.');
       }
 
-      if (!existing.paid_by_friend_id) {
+      const isPendingInvite = existing.self_status === 'PENDING';
+      if (!existing.paid_by_friend_id && !isPendingInvite) {
         throw new Error('Quem pagou o racha não possui parte pendente para recusar.');
       }
 
@@ -2173,7 +2222,7 @@ export const dbService = {
           ? 0
           : Number(existing.total_amount || 0) / Math.max(1, totalPeople);
       const selfPaid = Number(existing.self_amount_paid || 0);
-      if (selfPaid >= selfOwed - 0.01) {
+      if (!isPendingInvite && selfPaid >= selfOwed - 0.01) {
         throw new Error('Não é possível recusar um racha que já foi quitado por você.');
       }
 
@@ -2913,10 +2962,15 @@ export const dbService = {
 
       const monthRow = isAllMonths
         ? await queryOne<{ total: number }>(
-            `SELECT SUM(total_amount) as total FROM expenses WHERE COALESCE(self_status, 'ACCEPTED') != 'REJECTED'`
+            `SELECT SUM(total_amount) as total FROM expenses
+             WHERE COALESCE(self_status, 'ACCEPTED') != 'REJECTED'
+               AND (paid_by_friend_id IS NULL OR COALESCE(self_amount_owed, 0) > 0.005)`
           )
         : await queryOne<{ total: number }>(
-            `SELECT SUM(total_amount) as total FROM expenses WHERE substr(expense_date, 1, 7) = ? AND COALESCE(self_status, 'ACCEPTED') != 'REJECTED'`,
+            `SELECT SUM(total_amount) as total FROM expenses
+             WHERE substr(expense_date, 1, 7) = ?
+               AND COALESCE(self_status, 'ACCEPTED') != 'REJECTED'
+               AND (paid_by_friend_id IS NULL OR COALESCE(self_amount_owed, 0) > 0.005)`,
             [effectiveMonth]
           );
       const totalGasto = Number((monthRow?.total || 0).toFixed(2));

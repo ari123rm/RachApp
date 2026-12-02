@@ -100,7 +100,19 @@ export class ExpenseService {
     const reverseSet = new Set(reverseFriendIds);
 
     const myPart = (exp.participants || []).find((p: any) => reverseSet.has(p.friend_id));
-    const totalPeople = (exp.participants?.length || 0) + 1;
+    const partsSum = (exp.participants || []).reduce(
+      (acc: number, p: any) => acc + Number(p.amount_owed || 0),
+      0
+    );
+    const rawSelfOwed =
+      exp.self_amount_owed !== null && exp.self_amount_owed !== undefined
+        ? Number(exp.self_amount_owed)
+        : null;
+    const ownerExcluded =
+      Boolean(exp.paid_by_friend_id) &&
+      ((rawSelfOwed !== null && rawSelfOwed <= 0.005) ||
+        partsSum >= Number(exp.total_amount || 0) - 0.1);
+    const totalPeople = Math.max(1, (exp.participants?.length || 0) + (ownerExcluded ? 0 : 1));
     const defaultShare = Number((Number(exp.total_amount || 0) / totalPeople).toFixed(2));
 
     const ownerUser =
@@ -115,7 +127,7 @@ export class ExpenseService {
 
     const iAmPayer = Boolean(exp.paid_by_friend_id && reverseSet.has(exp.paid_by_friend_id));
 
-    const myOwed = myPart ? Number(myPart.amount_owed) : defaultShare;
+    const myOwed = myPart ? Number(myPart.amount_owed) : 0;
     const myPaid = iAmPayer ? myOwed : myPart ? Number(myPart.amount_paid || 0) : 0;
     const myStatus = iAmPayer && !myPart ? 'ACCEPTED' : (myPart?.status || 'ACCEPTED');
 
@@ -146,25 +158,26 @@ export class ExpenseService {
       transformedPaidByFriendId = thirdLocal.id;
     }
 
-    const ownerOwed =
-      exp.self_amount_owed !== null && exp.self_amount_owed !== undefined && Number(exp.self_amount_owed) > 0
-        ? Number(exp.self_amount_owed)
-        : ((exp.participants || []).reduce((acc: number, p: any) => acc + Number(p.amount_owed || 0), 0) >= Number(exp.total_amount) - 0.1)
-        ? 0
-        : defaultShare;
+    const ownerOwed = ownerExcluded
+      ? 0
+      : rawSelfOwed !== null && rawSelfOwed > 0
+      ? rawSelfOwed
+      : defaultShare;
     const ownerPaid = !exp.paid_by_friend_id ? ownerOwed : Number(exp.self_amount_paid || 0);
 
-    const transformedParticipants: any[] = [
-      {
-        expense_id: exp.id,
-        friend_id: ownerLocalFriend.id,
-        amount_owed: ownerOwed,
-        amount_paid: ownerPaid,
-        receipt_url: !exp.paid_by_friend_id ? null : exp.self_receipt_url || null,
-        status: 'ACCEPTED',
-        friend: stripFriendAvatar(ownerLocalFriend),
-      },
-    ];
+    const transformedParticipants: any[] = ownerExcluded
+      ? []
+      : [
+          {
+            expense_id: exp.id,
+            friend_id: ownerLocalFriend.id,
+            amount_owed: ownerOwed,
+            amount_paid: ownerPaid,
+            receipt_url: !exp.paid_by_friend_id ? null : exp.self_receipt_url || null,
+            status: 'ACCEPTED',
+            friend: stripFriendAvatar(ownerLocalFriend),
+          },
+        ];
 
     for (const p of exp.participants || []) {
       if (reverseSet.has(p.friend_id)) continue;
@@ -271,7 +284,7 @@ export class ExpenseService {
       if (exp.user_id === userId) return true;
       const myPart = (exp.participants || []).find((p) => reverseSet.has(p.friend_id));
       const iAmPayer = Boolean(exp.paid_by_friend_id && reverseSet.has(exp.paid_by_friend_id));
-      if (myPart && (myPart as any).status === 'REJECTED' && !iAmPayer) {
+      if (myPart && (myPart as any).status === 'REJECTED') {
         return false;
       }
       const isDirectParticipantOrPayer = iAmPayer || Boolean(myPart);
@@ -446,13 +459,6 @@ export class ExpenseService {
       throw new Error('A despesa precisa ter pelo menos um participante.');
     }
 
-    const totalPeople = uniqueParticipantIds.length + 1;
-    const defaultSplitAmount = Number((Number(data.totalAmount) / totalPeople).toFixed(2));
-    const selfOwed =
-      data.selfAmountOwed !== undefined
-        ? Number(Number(data.selfAmountOwed).toFixed(2))
-        : defaultSplitAmount;
-
     const parsedDate = data.expenseDate ? new Date(data.expenseDate) : new Date();
     const mappedPaidBy = data.paidByFriendId
       ? resolvedFriendsMap.get(data.paidByFriendId) || data.paidByFriendId
@@ -461,6 +467,51 @@ export class ExpenseService {
       mappedPaidBy && validFriendSet.has(mappedPaidBy)
         ? mappedPaidBy
         : null;
+
+    const isCreatorNotParticipant =
+      data.selfAmountOwed !== undefined &&
+      Number(data.selfAmountOwed) <= 0.005 &&
+      Boolean(paidByFriendId);
+
+    if (isCreatorNotParticipant) {
+      if (!validGroupId) {
+        throw new Error('Só é possível criar um racha sem você dentro de um grupo do qual você participa.');
+      }
+      const reverseContext = await FriendService.syncReverseLinks(data.userId);
+      const reverseSet = new Set(reverseContext.reverseFriendIds);
+      const groupRecord = await prisma.group.findUnique({
+        where: { id: validGroupId },
+        select: {
+          id: true,
+          created_by: true,
+          members: { select: { user_id: true, friend_id: true, status: true } },
+        },
+      });
+      const isMemberOfGroup =
+        Boolean(groupRecord) &&
+        (groupRecord!.created_by === data.userId ||
+          groupRecord!.members.some(
+            (m) =>
+              (m.user_id === data.userId || (m.friend_id && reverseSet.has(m.friend_id))) &&
+              m.status === 'ACCEPTED'
+          ));
+      if (!isMemberOfGroup) {
+        throw new Error('Só é possível criar um racha sem você dentro de um grupo do qual você participa.');
+      }
+      if (uniqueParticipantIds.length < 2) {
+        throw new Error('Selecione pelo menos 2 participantes quando você não participa do racha.');
+      }
+    }
+
+    const totalPeople = isCreatorNotParticipant
+      ? uniqueParticipantIds.length
+      : uniqueParticipantIds.length + 1;
+    const defaultSplitAmount = Number((Number(data.totalAmount) / totalPeople).toFixed(2));
+    const selfOwed = isCreatorNotParticipant
+      ? 0
+      : data.selfAmountOwed !== undefined
+      ? Number(Number(data.selfAmountOwed).toFixed(2))
+      : defaultSplitAmount;
 
     const [allUsers, creator] = await Promise.all([
       prisma.user.findMany({
@@ -527,7 +578,8 @@ export class ExpenseService {
               isFriendPayer,
               targetUser,
               creator,
-              reverseFriendsForAutoAccept
+              reverseFriendsForAutoAccept,
+              isCreatorNotParticipant
             );
             return {
               friend_id: friendId,
@@ -565,19 +617,22 @@ export class ExpenseService {
           }
 
           const isTargetPayer = expense.paid_by_friend_id === p.friend_id;
-          const isAutoAccepted = !isTargetPayer && (p as any).status === 'ACCEPTED';
+          const isPending = (p as any).status === 'PENDING';
+          const isAutoAccepted = !isTargetPayer && !isPending;
           const amountOwedNum = Number(p.amount_owed);
           const formatted = amountOwedNum.toFixed(2).replace('.', ',');
           await NotificationService.createNotification({
             userId: targetUser.id,
             type: 'EXPENSE_ADDED',
-            title: isTargetPayer
+            title: isPending
+              ? 'Novo racha pendente de aceite'
+              : isTargetPayer
               ? 'Novo racha registrado'
-              : isAutoAccepted
-              ? 'Novo racha aceito automaticamente'
-              : 'Novo racha pendente de aceite',
+              : 'Novo racha aceito automaticamente',
             message: isTargetPayer
-              ? `${creatorName} registrou o racha "${expense.title}" com você como pagador (sua parte: R$ ${formatted}).`
+              ? isPending
+                ? `${creatorName} registrou o racha "${expense.title}" no grupo com você como pagador (sua parte: R$ ${formatted}). Toque para aceitar ou recusar.`
+                : `${creatorName} registrou o racha "${expense.title}" com você como pagador (sua parte: R$ ${formatted}).`
               : isAutoAccepted
               ? `${creatorName} adicionou você ao racha "${expense.title}" (sua parte: R$ ${formatted}). Aceito automaticamente conforme sua configuração.`
               : `${creatorName} adicionou você ao racha "${expense.title}" (sua parte: R$ ${formatted}). Toque para aceitar ou recusar.`,
@@ -599,6 +654,7 @@ export class ExpenseService {
   /**
    * Determina o status inicial de participação (ACCEPTED vs PENDING) para um usuário cadastrado (targetUser)
    * quando o criador (creator) o adiciona em um racha, respeitando:
+   * 0. Se forcePendingForRegistered for true (ex: racha de grupo sem o criador), exige aceite manual ('PENDING') de todos os participantes cadastrados.
    * 1. A configuração específica por amigo (auto_accept_rule no registro Friend de targetUser que aponta para creator):
    *    - 'AUTO_ACCEPT' => ACCEPTED
    *    - 'MANUAL' => PENDING
@@ -615,9 +671,16 @@ export class ExpenseService {
       phone?: string | null;
       name?: string | null;
       auto_accept_rule?: string | null;
-    }>
+    }>,
+    forcePendingForRegistered = false
   ): 'ACCEPTED' | 'PENDING' {
-    if (isFriendPayer || !targetUser) {
+    if (!targetUser) {
+      return 'ACCEPTED';
+    }
+    if (forcePendingForRegistered) {
+      return 'PENDING';
+    }
+    if (isFriendPayer) {
       return 'ACCEPTED';
     }
 
@@ -755,15 +818,53 @@ export class ExpenseService {
       }
     }
 
-    const totalPeople = participantIds.length + 1;
-    const defaultSplitAmount = Number((totalAmount / totalPeople).toFixed(2));
-    const selfOwed =
-      data.selfAmountOwed !== undefined
-        ? Number(Number(data.selfAmountOwed).toFixed(2))
-        : defaultSplitAmount;
-
     const mappedPaidBy = rawPaidBy ? resolvedFriendsMap.get(rawPaidBy) || rawPaidBy : null;
     const paidByFriendId = mappedPaidBy && validFriendSet.has(mappedPaidBy) ? mappedPaidBy : null;
+
+    const effectiveGroupId = validGroupId !== undefined ? validGroupId : existing.group_id;
+    const wasCreatorNotParticipant =
+      Number(existing.self_amount_owed || 0) <= 0.005 && Boolean(existing.paid_by_friend_id);
+    const isCreatorNotParticipant =
+      data.selfAmountOwed !== undefined
+        ? Number(data.selfAmountOwed) <= 0.005 && Boolean(paidByFriendId)
+        : wasCreatorNotParticipant && Boolean(paidByFriendId);
+
+    if (isCreatorNotParticipant) {
+      if (!effectiveGroupId) {
+        throw new Error('Só é possível criar um racha sem você dentro de um grupo do qual você participa.');
+      }
+      const reverseSet = new Set(reverseFriendIds);
+      const groupRecord = await prisma.group.findUnique({
+        where: { id: effectiveGroupId },
+        select: {
+          id: true,
+          created_by: true,
+          members: { select: { user_id: true, friend_id: true, status: true } },
+        },
+      });
+      const isMemberOfGroup =
+        Boolean(groupRecord) &&
+        (groupRecord!.created_by === userId ||
+          groupRecord!.members.some(
+            (m) =>
+              (m.user_id === userId || (m.friend_id && reverseSet.has(m.friend_id))) &&
+              m.status === 'ACCEPTED'
+          ));
+      if (!isMemberOfGroup) {
+        throw new Error('Só é possível criar um racha sem você dentro de um grupo do qual você participa.');
+      }
+      if (participantIds.length < 2) {
+        throw new Error('Selecione pelo menos 2 participantes quando você não participa do racha.');
+      }
+    }
+
+    const totalPeople = isCreatorNotParticipant ? participantIds.length : participantIds.length + 1;
+    const defaultSplitAmount = Number((totalAmount / totalPeople).toFixed(2));
+    const selfOwed = isCreatorNotParticipant
+      ? 0
+      : data.selfAmountOwed !== undefined
+      ? Number(Number(data.selfAmountOwed).toFixed(2))
+      : defaultSplitAmount;
 
     const existingPaidMap = new Map<string, number>();
     const existingReceiptMap = new Map<string, string | null>();
@@ -821,7 +922,7 @@ export class ExpenseService {
         paid_by_friend_id: paidByFriendId,
         total_amount: totalAmount,
         self_amount_owed: selfOwed,
-        self_amount_paid: paidByFriendId ? Number(existing.self_amount_paid) : selfOwed,
+        self_amount_paid: paidByFriendId ? (isCreatorNotParticipant ? 0 : Number(existing.self_amount_paid)) : selfOwed,
         expense_date: isNaN(parsedDate.getTime()) ? existing.expense_date : parsedDate,
         participants: {
           create: participantIds.map((friendId) => {
@@ -840,15 +941,18 @@ export class ExpenseService {
               ? allUsers.find((u) => u.id !== userId && phonesMatch(u.phone, friendObj.phone))
               : null;
             const prevStatus = existingStatusMap.get(friendId);
-            const nextStatus = isFriendPayer
-              ? 'ACCEPTED'
+            const shouldForcePendingNow =
+              !wasCreatorNotParticipant && isCreatorNotParticipant && Boolean(targetUser);
+            const nextStatus = shouldForcePendingNow
+              ? 'PENDING'
               : prevStatus
               ? prevStatus
               : this.resolveInitialParticipantStatus(
                   isFriendPayer,
                   targetUser,
                   creator,
-                  reverseFriendsForAutoAccept
+                  reverseFriendsForAutoAccept,
+                  isCreatorNotParticipant
                 );
             return {
               friend_id: friendId,
@@ -882,10 +986,13 @@ export class ExpenseService {
             await this.ensureParticipantLink(creator, targetUser, updated, p.friend_id);
           }
           const isNewParticipant = !existingStatusMap.has(p.friend_id);
-          const isNewPending = isNewParticipant && (p as any).status === 'PENDING';
+          const switchedToPending =
+            !wasCreatorNotParticipant && isCreatorNotParticipant && (p as any).status === 'PENDING';
+          const isNewPending = (isNewParticipant || switchedToPending) && (p as any).status === 'PENDING';
+          const isTargetPayer = updated.paid_by_friend_id === p.friend_id;
           const isNewAutoAccepted =
             isNewParticipant &&
-            updated.paid_by_friend_id !== p.friend_id &&
+            !isTargetPayer &&
             (p as any).status === 'ACCEPTED';
           if (isNewPending || isNewAutoAccepted) {
             const formatted = Number(p.amount_owed).toFixed(2).replace('.', ',');
@@ -897,6 +1004,8 @@ export class ExpenseService {
                 : 'Novo racha pendente de aceite',
               message: isNewAutoAccepted
                 ? `${creatorName} adicionou você ao racha "${updated.title}" (sua parte: R$ ${formatted}). Aceito automaticamente conforme sua configuração.`
+                : isTargetPayer
+                ? `${creatorName} registrou o racha "${updated.title}" no grupo com você como pagador (sua parte: R$ ${formatted}). Toque para aceitar ou recusar.`
                 : `${creatorName} adicionou você ao racha "${updated.title}" (sua parte: R$ ${formatted}). Toque para aceitar ou recusar.`,
               data: {
                 expenseId: updated.id,
@@ -1033,14 +1142,15 @@ export class ExpenseService {
     const iAmPayer = Boolean(
       expense.paid_by_friend_id && reverseFriendIds.includes(expense.paid_by_friend_id)
     );
-    if (iAmPayer) {
+    const isPendingInvite = myPart.status === 'PENDING';
+    if (iAmPayer && !isPendingInvite) {
       throw new Error('Quem pagou o racha não possui parte pendente para recusar.');
     }
 
     const isAlreadySettled =
       Number(myPart.amount_paid || 0) >= Number(myPart.amount_owed || 0) - 0.01;
 
-    if (isAlreadySettled) {
+    if (!isPendingInvite && isAlreadySettled) {
       throw new Error('Não é possível recusar um racha que já foi quitado por você.');
     }
 
@@ -1644,6 +1754,7 @@ export class ExpenseService {
       const payerFriendId = exp.paid_by_friend_id;
 
       if (!payerFriendId) {
+        if (exp.self_status === 'REJECTED') continue;
         exp.participants.forEach((part: any) => {
           if (part.status === 'REJECTED') return;
           const pending = Number(part.amount_owed) - Number(part.amount_paid);
@@ -1655,6 +1766,8 @@ export class ExpenseService {
           }
         });
       } else {
+        const payerPart = (exp.participants || []).find((p: any) => p.friend_id === payerFriendId);
+        if (payerPart && payerPart.status === 'REJECTED') continue;
         if (exp.paidByFriend && !entityMeta[payerFriendId]) {
           entityMeta[payerFriendId] = {
             id: exp.paidByFriend.id,
@@ -2001,7 +2114,12 @@ export class ExpenseService {
 
     const allExpenses = preloadedExpenses || (await this.listExpenses(userId, reverseContext));
     const totalGasto = allExpenses
-      .filter((e) => new Date(e.expense_date) >= startOfMonth)
+      .filter(
+        (e) =>
+          new Date(e.expense_date) >= startOfMonth &&
+          e.self_status !== 'REJECTED' &&
+          (!e.paid_by_friend_id || Number(e.self_amount_owed || 0) > 0.005)
+      )
       .reduce((acc, e) => acc + Number(e.total_amount || 0), 0);
 
     const friends =

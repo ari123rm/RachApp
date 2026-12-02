@@ -10,6 +10,27 @@ export interface RideUserStatus {
   amountOwedToYou: number;
   /** Valor da parte do usuário neste racha */
   myShare: number;
+  /** Verdadeiro quando o usuário registrou/visualiza o racha do grupo sem participar da divisão */
+  isNonParticipant?: boolean;
+}
+
+export function doesUserParticipateInRide(corrida: Corrida): boolean {
+  if (!corrida.paidByFriendId) return true;
+  if (corrida.selfAmountOwed !== undefined && corrida.selfAmountOwed !== null) {
+    return Number(corrida.selfAmountOwed) > 0.005;
+  }
+  const valorTotal = Number(corrida.valorTotal ?? corrida.total_amount ?? 0);
+  const somaPartesAmigos = Object.values(corrida.valoresDevidos || {}).reduce(
+    (acc, v) => acc + Number(v || 0),
+    0
+  );
+  if (
+    valorTotal > 0 &&
+    (Math.abs(somaPartesAmigos - valorTotal) <= 0.1 || somaPartesAmigos >= valorTotal - 0.1)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function getNettingForFriend(
@@ -37,7 +58,7 @@ function getNettingForFriend(
 /**
  * Calcula o status do racha para o usuário logado ("Você"):
  * - 'pagante': Você pagou o racha (calcula também quanto ainda te devem no total neste racha)
- * - 'quitado': Outro participante pagou, mas sua parte já foi quitada/compensada
+ * - 'quitado': Outro participante pagou, mas sua parte já foi quitada/compensada (ou você não participa da divisão)
  * - 'pendente': Outro participante pagou e você ainda deve sua parte (ou o restante dela)
  */
 export function getRideStatusForUser(
@@ -48,8 +69,19 @@ export function getRideStatusForUser(
 ): RideUserStatus {
   const valorTotal = Number(corrida.valorTotal ?? corrida.total_amount ?? 0);
   const participantesIds = corrida.participantesIds || [];
-  const totalPessoas = participantesIds.length + 1;
+  const voceParticipa = doesUserParticipateInRide(corrida);
+  const totalPessoas = participantesIds.length + (voceParticipa ? 1 : 0);
   const valorDivididoPadrao = totalPessoas > 0 ? valorTotal / totalPessoas : valorTotal;
+
+  if (!voceParticipa) {
+    return {
+      status: 'quitado',
+      amountYouOwe: 0,
+      amountOwedToYou: 0,
+      myShare: 0,
+      isNonParticipant: true,
+    };
+  }
 
   const somaPartesAmigos = Object.values(corrida.valoresDevidos || {}).reduce(
     (acc, v) => acc + Number(v || 0),

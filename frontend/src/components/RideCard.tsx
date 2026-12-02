@@ -195,10 +195,11 @@ export function RideCard({
   const extraCount = Math.max(0, orderedParticipants.length - maxVisible);
 
   const isPagante = userStatus?.status === 'pagante';
+  const isNonParticipant = Boolean(userStatus?.isNonParticipant);
   const hasTeDevem = isPagante && (userStatus?.amountOwedToYou || 0) > 0.01;
   const isPendente = userStatus?.status === 'pendente' && (userStatus?.amountYouOwe || 0) > 0.01;
-  const isSelfRejected = selfStatus === 'REJECTED' && !isPagante;
-  const isInvitePending = selfStatus === 'PENDING' && !isPagante;
+  const isSelfRejected = selfStatus === 'REJECTED' && isCreator === false;
+  const isInvitePending = selfStatus === 'PENDING' && isCreator === false;
   const recusadosList = recusados || [];
   const hasRecusados = recusadosList.length > 0;
   const totalRecusado = recusadosList.reduce((acc, r) => acc + Number(r.valor || 0), 0);
@@ -286,16 +287,7 @@ export function RideCard({
 
         {/* Direita: Valor monetário + Status Semântico */}
         <div className="text-right flex flex-col items-end justify-center shrink-0">
-          {hasTeDevem ? (
-            <>
-              <span className="font-display font-bold text-sm sm:text-base text-[#10B981] tabular-nums whitespace-nowrap">
-                + R$ {moneyConverter(userStatus?.amountOwedToYou || 0)}
-              </span>
-              <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--emerald-bg)] text-[#10B981] border border-[var(--emerald-border)] whitespace-nowrap">
-                <CheckCircle2 size={11} strokeWidth={2} /> A receber
-              </span>
-            </>
-          ) : isSelfRejected ? (
+          {isSelfRejected ? (
             <>
               <span className="font-display font-bold text-sm sm:text-base text-[#F43F5E] tabular-nums whitespace-nowrap">
                 R$ 0,00
@@ -309,10 +301,21 @@ export function RideCard({
               <span className="font-display font-bold text-sm sm:text-base text-[#F59E0B] tabular-nums whitespace-nowrap">
                 {isPendente
                   ? `- R$ ${moneyConverter(userStatus?.amountYouOwe || 0)}`
+                  : isPagante && (userStatus?.amountOwedToYou || 0) > 0.01
+                  ? `+ R$ ${moneyConverter(userStatus?.amountOwedToYou || 0)}`
                   : `R$ ${moneyConverter(userStatus?.myShare || 0)}`}
               </span>
               <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--amber-bg)] text-[#F59E0B] border border-[var(--amber-border)] whitespace-nowrap">
                 <Clock size={11} strokeWidth={2} /> A aceitar
+              </span>
+            </>
+          ) : hasTeDevem ? (
+            <>
+              <span className="font-display font-bold text-sm sm:text-base text-[#10B981] tabular-nums whitespace-nowrap">
+                + R$ {moneyConverter(userStatus?.amountOwedToYou || 0)}
+              </span>
+              <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--emerald-bg)] text-[#10B981] border border-[var(--emerald-border)] whitespace-nowrap">
+                <CheckCircle2 size={11} strokeWidth={2} /> A receber
               </span>
             </>
           ) : isPendente ? (
@@ -331,6 +334,15 @@ export function RideCard({
               </span>
               <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--amber-bg)] text-[#F59E0B] border border-[var(--amber-border)] whitespace-nowrap">
                 <AlertTriangle size={11} strokeWidth={2} /> Pendência
+              </span>
+            </>
+          ) : isNonParticipant ? (
+            <>
+              <span className="font-display font-bold text-sm sm:text-base text-[var(--text-secondary)] tabular-nums whitespace-nowrap">
+                R$ 0,00
+              </span>
+              <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-color)] whitespace-nowrap">
+                Sem você
               </span>
             </>
           ) : (

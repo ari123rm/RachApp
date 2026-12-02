@@ -110,7 +110,7 @@ export const Viagens = memo(function Viagens({
   const convitesPendentes = useMemo(
     () =>
       corridas.filter(
-        (c) => c.selfStatus === 'PENDING' && Boolean(c.paidByFriendId) && c.isCreator === false
+        (c) => c.selfStatus === 'PENDING' && c.isCreator === false
       ),
     [corridas]
   );
@@ -123,7 +123,7 @@ export const Viagens = memo(function Viagens({
     for (const c of corridas) {
       const st = getRideStatusForUser(c, corridas, amigos, nettingCache);
       const hasRecusados = (c.recusados?.length || 0) > 0;
-      const isInvitePending = c.selfStatus === 'PENDING' && Boolean(c.paidByFriendId);
+      const isInvitePending = c.selfStatus === 'PENDING' && c.isCreator === false;
       if (st.amountYouOwe > 0.005) {
         aPagar++;
       } else if (st.amountOwedToYou > 0.005) {
@@ -342,7 +342,7 @@ export const Viagens = memo(function Viagens({
       if (filtroStatus !== 'tudo') {
         const userStatus = getRideStatusForUser(c, corridas, amigos, nettingCache);
         const hasRecusados = (c.recusados?.length || 0) > 0;
-        const isInvitePending = c.selfStatus === 'PENDING' && Boolean(c.paidByFriendId);
+        const isInvitePending = c.selfStatus === 'PENDING' && c.isCreator === false;
         if (filtroStatus === 'a_pagar' && !(userStatus.amountYouOwe > 0.005)) {
           return false;
         }
@@ -783,8 +783,10 @@ export const Viagens = memo(function Viagens({
                   : totalPessoasInv > 0
                   ? Number(inv.valorTotal || 0) / totalPessoasInv
                   : Number(inv.valorTotal || 0);
-              const isSettledInv = Number(inv.selfAmountPaid || 0) >= minhaParteInv - 0.01;
+              const isPayerInv = !inv.paidByFriendId;
+              const isSettledInv = !isPayerInv && Number(inv.selfAmountPaid || 0) >= minhaParteInv - 0.01;
               const payerFirstName = (inv.paidByName || 'Amigo').trim().split(/\s+/)[0];
+              const creatorFirstName = (inv.createdByName || 'Amigo').trim().split(/\s+/)[0];
 
               return (
                 <div
@@ -802,7 +804,15 @@ export const Viagens = memo(function Viagens({
                           {inv.titulo || inv.tag || 'Racha'}
                         </p>
                         <p className="text-xs text-[var(--text-secondary)] truncate">
-                          Pago por <strong className="text-[var(--text-primary)]">{payerFirstName}</strong>
+                          {isPayerInv ? (
+                            <>
+                              Criado por <strong className="text-[var(--text-primary)]">{creatorFirstName}</strong> • Você pagou
+                            </>
+                          ) : (
+                            <>
+                              Pago por <strong className="text-[var(--text-primary)]">{payerFirstName}</strong>
+                            </>
+                          )}
                           {inv.groupName ? ` • ${inv.groupName}` : ''} • {formatRideDateHeader(inv.data).split(',')[0]}
                         </p>
                       </div>
@@ -930,7 +940,9 @@ export const Viagens = memo(function Viagens({
                           selfStatus={corrida.selfStatus}
                           recusados={corrida.recusados}
                           participantes={[
-                            { id: 0, nome: 'Você', cor: '#0F766E', avatar_url: myAvatarUrl },
+                            ...(!userStatus.isNonParticipant
+                              ? [{ id: 0, nome: 'Você', cor: '#0F766E', avatar_url: myAvatarUrl }]
+                              : []),
                             ...getParticipantesCompletos(corrida.participantesIds).map((a, idx) => ({
                               id: a.id || idx + 1,
                               nome: a.nome || 'Amigo',
