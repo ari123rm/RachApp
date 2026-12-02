@@ -36,8 +36,10 @@ import {
   saveCustomTags,
   upsertCustomTag,
   deleteCustomTag,
+  resetCustomTagsToDefault,
   getPresetTitles,
   savePresetTitles,
+  resetPresetTitlesToDefault,
   getTagIconKey,
   getIconByKey,
   inferIconKeyFromText,
@@ -458,6 +460,11 @@ function AddRideContent({
     savePresetTitles(next.map((p) => p.text));
   };
 
+  const handleResetTitlePills = () => {
+    const restored = resetPresetTitlesToDefault();
+    setTitlePills(restored.map((text, idx) => ({ id: `title-reset-${Date.now()}-${idx}`, text })));
+  };
+
   const handleOpenNewTagEditor = (prefillName = '') => {
     setEditingTagObj(null);
     setTagEditorPrefillName(prefillName);
@@ -506,6 +513,15 @@ function AddRideContent({
     const updated = deleteCustomTag(tagItem.id);
     setCustomTags(updated);
     if (tag.trim().toLowerCase() === tagItem.name.trim().toLowerCase()) {
+      setTag('');
+      setSelectedTagIconKey('receipt');
+    }
+  };
+
+  const handleResetCustomTags = () => {
+    const restored = resetCustomTagsToDefault();
+    setCustomTags(restored);
+    if (tag && !restored.some((t) => t.name.toLowerCase() === tag.trim().toLowerCase())) {
       setTag('');
       setSelectedTagIconKey('receipt');
     }
@@ -876,7 +892,7 @@ function AddRideContent({
               id="add-ride-modal-title"
               className="font-display font-bold text-lg sm:text-xl text-[var(--text-primary)] tracking-tight truncate"
             >
-              {isEditing ? 'Editar racha' : 'Novo racha'}
+              {isEditing ? 'Editar Racha' : 'Novo Racha'}
             </h2>
 
             <button
@@ -1079,6 +1095,19 @@ function AddRideContent({
                     );
                   })}
                 </div>
+
+                {isManagingTitles && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleResetTitlePills}
+                      className="text-xs font-semibold text-[var(--primary)] hover:underline inline-flex items-center gap-1"
+                    >
+                      <RotateCcw size={11} strokeWidth={2.2} />
+                      <span>Restaurar padrões</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Categoria */}
@@ -1213,6 +1242,19 @@ function AddRideContent({
                     );
                   })}
                 </div>
+
+                {isManagingTags && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleResetCustomTags}
+                      className="text-xs font-semibold text-[var(--primary)] hover:underline inline-flex items-center gap-1"
+                    >
+                      <RotateCcw size={11} strokeWidth={2.2} />
+                      <span>Restaurar padrões</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Data */}
@@ -1779,7 +1821,7 @@ function AddRideContent({
                 <>
                   <Check size={18} strokeWidth={2.5} className="shrink-0" />
                   <span className="truncate">
-                    {isEditing ? 'Salvar alterações' : 'Salvar racha'}
+                    {isEditing ? 'Salvar alterações' : 'Salvar Racha'}
                     {hasValor ? ` · R$ ${moneyConverter(valorNumerico)}` : ''}
                   </span>
                 </>
