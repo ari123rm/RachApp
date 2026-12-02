@@ -24,7 +24,8 @@ import {
   AlertCircle,
   SlidersHorizontal,
   Tag,
-  ChevronRight,
+  FileText,
+  CircleDollarSign,
 } from 'lucide-react';
 import { dbService } from '../services/database';
 import type { Amigo, Corrida, Grupo } from '../types';
@@ -70,12 +71,6 @@ const formatDateToIso = (date: Date) => {
 };
 
 const getTodayDate = () => formatDateToIso(new Date());
-
-const getYesterdayDate = () => {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return formatDateToIso(d);
-};
 
 const formatShortDatePt = (isoDate: string) => {
   if (!isoDate) return 'Outra data';
@@ -766,8 +761,7 @@ function AddRideContent({
   const grupoSelecionado = groupId ? grupos.find((g) => g.id === groupId) : null;
 
   const todayIso = getTodayDate();
-  const yesterdayIso = getYesterdayDate();
-  const isCustomDate = data !== todayIso && data !== yesterdayIso;
+  const isCustomDate = data !== todayIso;
 
   const canSaveCurrentTitleAsPreset =
     titulo.trim().length > 0 &&
@@ -877,9 +871,16 @@ function AddRideContent({
               className="bg-[var(--bg-surface)] border border-[var(--border-color)] focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary-focus-ring)] rounded-3xl px-5 py-5 sm:py-6 text-center cursor-text transition-colors shadow-xs"
             >
               <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                  Valor
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <CircleDollarSign
+                    size={14}
+                    strokeWidth={2.2}
+                    className="text-[var(--primary)] shrink-0"
+                  />
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Valor
+                  </span>
+                </div>
                 {hasValor && (
                   <button
                     type="button"
@@ -920,9 +921,14 @@ function AddRideContent({
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="add-ride-title-input"
-                    className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]"
+                    className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]"
                   >
-                    Descrição
+                    <FileText
+                      size={14}
+                      strokeWidth={2.2}
+                      className="text-[var(--primary)] shrink-0"
+                    />
+                    <span>Descrição</span>
                   </label>
                   <div className="flex items-center gap-2">
                     {canSaveCurrentTitleAsPreset && (
@@ -1056,7 +1062,7 @@ function AddRideContent({
               <div className="space-y-2.5 pt-4 border-t border-[var(--border-color)]/70">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <Tag size={14} strokeWidth={2.2} className="text-[var(--primary)]" />
+                    <Tag size={14} strokeWidth={2.2} className="text-[var(--primary)] shrink-0" />
                     <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                       Categoria
                     </span>
@@ -1161,10 +1167,17 @@ function AddRideContent({
 
               {/* Data */}
               <div className="space-y-2.5 pt-4 border-t border-[var(--border-color)]/70">
-                <span className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                  Data
-                </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Calendar
+                    size={14}
+                    strokeWidth={2.2}
+                    className="text-[var(--primary)] shrink-0"
+                  />
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Data
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setData(todayIso)}
@@ -1176,25 +1189,13 @@ function AddRideContent({
                   >
                     Hoje
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setData(yesterdayIso)}
-                    className={`h-12 rounded-2xl text-sm font-semibold border transition-colors active:scale-95 ${
-                      data === yesterdayIso
-                        ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    Ontem
-                  </button>
                   <label
-                    className={`relative h-12 px-2.5 rounded-2xl text-sm font-semibold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 overflow-hidden ${
+                    className={`relative h-12 px-2.5 rounded-2xl text-sm font-semibold border transition-colors flex items-center justify-center cursor-pointer active:scale-95 overflow-hidden ${
                       isCustomDate
                         ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
                         : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    <Calendar size={14} strokeWidth={2.2} className="shrink-0" />
                     <span className="truncate">
                       {isCustomDate ? formatShortDatePt(data) : 'Outra'}
                     </span>
@@ -1215,9 +1216,9 @@ function AddRideContent({
             {/* BLOCO 3: PARTICIPANTES (LIMPO — ABRE MODAL DEDICADO) */}
             <section className="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-3xl p-4 sm:p-5 space-y-3.5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <UsersRound
-                    size={16}
+                    size={14}
                     strokeWidth={2.2}
                     className="text-[var(--primary)] shrink-0"
                   />
@@ -1237,133 +1238,112 @@ function AddRideContent({
                 )}
               </div>
 
-              {!hasParticipantes ? (
-                <button
-                  type="button"
-                  onClick={() => setIsParticipantsPickerOpen(true)}
-                  className="w-full h-14 px-4 rounded-2xl bg-[var(--bg-subtle)] border border-dashed border-[var(--border-color)] hover:border-[var(--primary)] flex items-center justify-between gap-3 transition-colors active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-full bg-[var(--primary-light)] text-[var(--primary)] flex items-center justify-center shrink-0">
-                      <Plus size={18} strokeWidth={2.5} />
-                    </div>
-                    <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                      Selecionar amigos ou grupo
-                    </span>
-                  </div>
-                  <ChevronRight
-                    size={18}
-                    strokeWidth={2}
-                    className="text-[var(--text-secondary)] shrink-0"
-                  />
-                </button>
-              ) : (
-                <div className="space-y-2.5">
-                  {grupoSelecionado && (
-                    <div className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-[var(--primary-light)] border border-[var(--primary)]/25 text-xs font-semibold text-[var(--primary)]">
-                      <div
-                        style={
-                          grupoSelecionado.avatar_url
-                            ? undefined
-                            : {
-                                backgroundColor: getGroupAvatarColor(
-                                  grupoSelecionado.name || grupoSelecionado.id
-                                ),
-                              }
-                        }
-                        className="w-5 h-5 rounded-full overflow-hidden flex items-center justify-center text-[10px] font-bold text-white shrink-0"
-                      >
-                        {grupoSelecionado.avatar_url ? (
-                          <img
-                            src={grupoSelecionado.avatar_url}
-                            alt={grupoSelecionado.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          grupoSelecionado.name[0]?.toUpperCase()
-                        )}
-                      </div>
-                      <span className="max-w-[180px] truncate">{grupoSelecionado.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => setGroupId('')}
-                        aria-label="Desvincular grupo"
-                        className="text-[var(--primary)]/80 hover:text-[var(--primary)]"
-                      >
-                        <X size={13} strokeWidth={2.4} />
-                      </button>
-                    </div>
-                  )}
-
-                  <div
-                    data-horizontal-scroll="true"
-                    className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide"
-                  >
-                    <span className="inline-flex items-center gap-1.5 pl-1.5 pr-3 h-10 rounded-full bg-[var(--primary-light)] border border-[var(--primary)]/30 text-[var(--primary)] text-xs font-bold shrink-0">
-                      <div className="w-6 h-6 rounded-full overflow-hidden bg-[var(--primary)] text-white flex items-center justify-center text-[11px] font-bold shrink-0">
-                        {myAvatarUrl ? (
-                          <img
-                            src={myAvatarUrl}
-                            alt="Você"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          'V'
-                        )}
-                      </div>
-                      <span>Você</span>
-                    </span>
-
-                    {amigosSelecionadosObjetos.map((amigo) => {
-                      const nomeAmigo = amigo.nome || amigo.name || 'Amigo';
-                      const corAmigo = amigo.cor || amigo.color || 'bg-teal-600';
-                      return (
-                        <button
-                          key={`chip-${amigo.id}`}
-                          type="button"
-                          onClick={() => toggleAmigo(amigo.id)}
-                          className="inline-flex items-center gap-1.5 pl-1.5 pr-2.5 h-10 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-color)] hover:border-[var(--primary)]/50 text-[var(--text-primary)] text-xs font-semibold shrink-0 active:scale-95 transition-colors"
-                          title={`Remover ${nomeAmigo}`}
-                        >
-                          <div
-                            style={
-                              amigo.avatar_url
-                                ? undefined
-                                : { backgroundColor: getAvatarColor(corAmigo) }
+              <div className="space-y-2.5">
+                {grupoSelecionado && (
+                  <div className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-[var(--primary-light)] border border-[var(--primary)]/25 text-xs font-semibold text-[var(--primary)]">
+                    <div
+                      style={
+                        grupoSelecionado.avatar_url
+                          ? undefined
+                          : {
+                              backgroundColor: getGroupAvatarColor(
+                                grupoSelecionado.name || grupoSelecionado.id
+                              ),
                             }
-                            className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center text-[11px] text-white font-bold shrink-0"
-                          >
-                            {amigo.avatar_url ? (
-                              <img
-                                src={amigo.avatar_url}
-                                alt={nomeAmigo}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              nomeAmigo[0]?.toUpperCase()
-                            )}
-                          </div>
-                          <span>{nomeAmigo.split(' ')[0]}</span>
-                          <X
-                            size={13}
-                            strokeWidth={2.4}
-                            className="text-[var(--text-secondary)] shrink-0"
-                          />
-                        </button>
-                      );
-                    })}
-
+                      }
+                      className="w-5 h-5 rounded-full overflow-hidden flex items-center justify-center text-[10px] font-bold text-white shrink-0"
+                    >
+                      {grupoSelecionado.avatar_url ? (
+                        <img
+                          src={grupoSelecionado.avatar_url}
+                          alt={grupoSelecionado.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        grupoSelecionado.name[0]?.toUpperCase()
+                      )}
+                    </div>
+                    <span className="max-w-[180px] truncate">{grupoSelecionado.name}</span>
                     <button
                       type="button"
-                      onClick={() => setIsParticipantsPickerOpen(true)}
-                      className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
-                      title="Adicionar ou alterar participantes"
+                      onClick={() => setGroupId('')}
+                      aria-label="Desvincular grupo"
+                      className="text-[var(--primary)]/80 hover:text-[var(--primary)]"
                     >
-                      <Plus size={16} strokeWidth={2.5} />
+                      <X size={13} strokeWidth={2.4} />
                     </button>
                   </div>
+                )}
+
+                <div
+                  data-horizontal-scroll="true"
+                  className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide"
+                >
+                  <span className="inline-flex items-center gap-1.5 pl-1.5 pr-3 h-10 rounded-full bg-[var(--primary-light)] border border-[var(--primary)]/30 text-[var(--primary)] text-xs font-bold shrink-0">
+                    <div className="w-6 h-6 rounded-full overflow-hidden bg-[var(--primary)] text-white flex items-center justify-center text-[11px] font-bold shrink-0">
+                      {myAvatarUrl ? (
+                        <img
+                          src={myAvatarUrl}
+                          alt="Você"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        'V'
+                      )}
+                    </div>
+                    <span>Você</span>
+                  </span>
+
+                  {amigosSelecionadosObjetos.map((amigo) => {
+                    const nomeAmigo = amigo.nome || amigo.name || 'Amigo';
+                    const corAmigo = amigo.cor || amigo.color || 'bg-teal-600';
+                    return (
+                      <button
+                        key={`chip-${amigo.id}`}
+                        type="button"
+                        onClick={() => toggleAmigo(amigo.id)}
+                        className="inline-flex items-center gap-1.5 pl-1.5 pr-2.5 h-10 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-color)] hover:border-[var(--primary)]/50 text-[var(--text-primary)] text-xs font-semibold shrink-0 active:scale-95 transition-colors"
+                        title={`Remover ${nomeAmigo}`}
+                      >
+                        <div
+                          style={
+                            amigo.avatar_url
+                              ? undefined
+                              : { backgroundColor: getAvatarColor(corAmigo) }
+                          }
+                          className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center text-[11px] text-white font-bold shrink-0"
+                        >
+                          {amigo.avatar_url ? (
+                            <img
+                              src={amigo.avatar_url}
+                              alt={nomeAmigo}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            nomeAmigo[0]?.toUpperCase()
+                          )}
+                        </div>
+                        <span>{nomeAmigo.split(' ')[0]}</span>
+                        <X
+                          size={13}
+                          strokeWidth={2.4}
+                          className="text-[var(--text-secondary)] shrink-0"
+                        />
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsParticipantsPickerOpen(true)}
+                    aria-label="Selecionar amigos ou grupo"
+                    className="w-10 h-10 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
+                    title="Selecionar amigos ou grupo"
+                  >
+                    <Plus size={16} strokeWidth={2.5} />
+                  </button>
                 </div>
-              )}
+              </div>
             </section>
 
             {/* BLOCO 4: QUEM PAGOU E DIVISÃO */}
