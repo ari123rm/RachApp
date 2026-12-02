@@ -228,7 +228,7 @@ function EditProfileContent({
         className="fixed inset-0 z-[75] bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col overflow-hidden animate-fade-in"
       >
         {/* Cabeçalho fixo */}
-        <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] px-4 sm:px-6 pt-[max(2rem,calc(env(safe-area-inset-top,0px)+0.75rem))] pb-3.5 shrink-0">
+        <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] px-4 sm:px-6 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-3 shrink-0">
           <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <button

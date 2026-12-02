@@ -886,7 +886,7 @@ function AddRideContent({
         className="fixed inset-0 z-[70] bg-[var(--bg-app)] flex flex-col animate-fade-in"
       >
         {/* 1. Cabeçalho fixo minimalista */}
-        <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] pt-[max(2rem,calc(env(safe-area-inset-top,0px)+0.75rem))] pb-3.5 px-4 sm:px-6 shrink-0">
+        <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-3 px-4 sm:px-6 shrink-0">
           <div className="max-w-xl mx-auto w-full flex items-center justify-between gap-3">
             <h2
               id="add-ride-modal-title"

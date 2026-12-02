@@ -157,7 +157,7 @@ export function TopBar({
   return (
     <header
       ref={headerRef}
-      className={`sticky top-0 z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-[max(2rem,calc(env(safe-area-inset-top,0px)+0.65rem))] pb-3 bg-[var(--bg-app)] transition-colors duration-150 border-b ${
+      className={`sticky top-0 z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-3 bg-[var(--bg-app)] transition-colors duration-150 border-b ${
         isScrolled
           ? 'border-[var(--border-color)] shadow-[var(--shadow-sm)]'
           : 'border-transparent'

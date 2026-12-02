@@ -1,6 +1,6 @@
 // src/App.tsx
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Plus, LoaderCircle, Bell, X, Sparkles, RefreshCw, Clock, UserPlus, Users } from 'lucide-react';
+import { LoaderCircle, Bell, X, Sparkles, RefreshCw, Clock } from 'lucide-react';
 import { BottomNav } from './components/BottomNav';
 import { Home } from './components/Home';
 import { Viagens } from './components/Viagens';
@@ -394,10 +394,6 @@ function App() {
     },
     []
   );
-
-  const handleOpenAddRideDefault = useCallback(() => {
-    handleOpenAddRide();
-  }, [handleOpenAddRide]);
 
   const handleCloseAddRide = useCallback(() => {
     setIsRideModalOpen(false);
@@ -796,7 +792,7 @@ function App() {
   // Toast suave de Atualização OTA Pronta (Blue-Green)
   const otaReadyToast =
     (otaStatus === 'ready' || otaStatus === 'applying') && readyBundle ? (
-      <div className="fixed bottom-[calc(4rem+max(env(safe-area-inset-bottom,0px),12px)+0.875rem)] left-4 right-4 max-w-md mx-auto z-[95] bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl p-4 shadow-lg animate-fade-in">
+      <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-4 right-4 max-w-md mx-auto z-[95] bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-2xl p-4 shadow-lg animate-fade-in">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-full bg-[var(--primary-light)] text-[var(--primary)] flex items-center justify-center shrink-0">
             {otaStatus === 'applying' ? (
@@ -879,7 +875,7 @@ function App() {
       <div
         className="fixed top-0 left-0 right-0 flex justify-center z-[60] pointer-events-none"
         style={{
-          paddingTop: 'max(1.5rem, env(safe-area-inset-top, 0px))',
+          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
         }}
       >
         <div
@@ -948,7 +944,7 @@ function App() {
               ref={(el) => {
                 tabScrollRefs.current.home = el;
               }}
-              className="w-full h-full overflow-y-auto px-4 sm:px-6 pb-[calc(8.5rem+max(env(safe-area-inset-bottom,0px),12px))] max-w-lg md:max-w-xl lg:max-w-2xl mx-auto scrollbar-hide touch-pan-y overscroll-y-contain"
+              className="w-full h-full overflow-y-auto px-4 sm:px-6 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] max-w-lg md:max-w-xl lg:max-w-2xl mx-auto scrollbar-hide touch-pan-y overscroll-y-contain"
             >
               <Home
                 dataVersion={dataVersion}
@@ -978,7 +974,7 @@ function App() {
               ref={(el) => {
                 tabScrollRefs.current.viagens = el;
               }}
-              className="w-full h-full overflow-y-auto px-4 sm:px-6 pb-[calc(8.5rem+max(env(safe-area-inset-bottom,0px),12px))] max-w-lg md:max-w-xl lg:max-w-2xl mx-auto scrollbar-hide touch-pan-y overscroll-y-contain"
+              className="w-full h-full overflow-y-auto px-4 sm:px-6 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] max-w-lg md:max-w-xl lg:max-w-2xl mx-auto scrollbar-hide touch-pan-y overscroll-y-contain"
             >
               <Viagens
                 dataVersion={dataVersion}
@@ -1006,7 +1002,7 @@ function App() {
               ref={(el) => {
                 tabScrollRefs.current.amigos = el;
               }}
-              className="w-full h-full overflow-y-auto px-4 sm:px-6 pb-[calc(8.5rem+max(env(safe-area-inset-bottom,0px),12px))] max-w-lg md:max-w-xl lg:max-w-2xl mx-auto scrollbar-hide touch-pan-y overscroll-y-contain"
+              className="w-full h-full overflow-y-auto px-4 sm:px-6 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] max-w-lg md:max-w-xl lg:max-w-2xl mx-auto scrollbar-hide touch-pan-y overscroll-y-contain"
             >
               <Amigos
                 dataVersion={dataVersion}
@@ -1033,7 +1029,7 @@ function App() {
               ref={(el) => {
                 tabScrollRefs.current.perfil = el;
               }}
-              className="w-full h-full overflow-y-auto px-4 sm:px-6 pb-[calc(7.5rem+max(env(safe-area-inset-bottom,0px),12px))] max-w-lg md:max-w-xl lg:max-w-2xl mx-auto scrollbar-hide touch-pan-y overscroll-y-contain"
+              className="w-full h-full overflow-y-auto px-4 sm:px-6 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] max-w-lg md:max-w-xl lg:max-w-2xl mx-auto scrollbar-hide touch-pan-y overscroll-y-contain"
             >
               <Perfil
                 dataVersion={dataVersion}
@@ -1053,26 +1049,11 @@ function App() {
       <BottomNav
         activeTab={activeTab}
         setActiveTab={handleNavTabSelect}
-        onAddRide={handleOpenAddRideDefault}
+        primaryActionMode={
+          activeTab === 'amigos' ? (amigosSubTab === 'grupos' ? 'group' : 'friend') : 'ride'
+        }
+        onPrimaryAction={handleFabClick}
       />
-
-      {/* FAB contextual apenas na aba Contatos (Adicionar Amigo / Novo Grupo); Novo Racha agora fica centralizado na BottomNav em todas as telas */}
-      {activeTab === 'amigos' && (
-        <button
-          onClick={handleFabClick}
-          title={amigosSubTab === 'grupos' ? 'Novo Grupo' : 'Adicionar Amigo'}
-          className="fixed bottom-[calc(4rem+max(env(safe-area-inset-bottom,0px),12px)+0.875rem)] right-4 sm:right-6 md:right-[max(1.5rem,calc(50%-22rem))] w-14 h-14 bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white rounded-full flex items-center justify-center shadow-lg transition-all active:scale-95 z-40"
-        >
-          {amigosSubTab === 'grupos' ? (
-            <div className="relative flex items-center justify-center">
-              <Users size={22} strokeWidth={2} className="text-white" />
-              <Plus size={14} strokeWidth={2.5} className="text-white -ml-1 -mt-3" />
-            </div>
-          ) : (
-            <UserPlus size={24} strokeWidth={2} className="text-white" />
-          )}
-        </button>
-      )}
 
       <AddRideModal
         isOpen={isRideModalOpen}

@@ -317,7 +317,7 @@ function AddGroupFlowContent({
         {/* ==============================================================
             1. CABEÇALHO FIXO FULL-SCREEN
            ============================================================== */}
-        <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] pt-[max(2rem,calc(env(safe-area-inset-top,0px)+0.75rem))] pb-3 px-4 sm:px-6 shrink-0">
+        <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-3 px-4 sm:px-6 shrink-0">
           <div className="max-w-xl mx-auto w-full space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">

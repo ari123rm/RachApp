@@ -118,7 +118,7 @@ export function ThemeSelectorModal({ isOpen, onClose }: ThemeSelectorModalProps)
       className="fixed inset-0 z-[80] bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col overflow-hidden animate-fade-in"
     >
       {/* Cabeçalho Fixo da Tela de Temas */}
-      <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] px-4 sm:px-6 pt-[max(2rem,calc(env(safe-area-inset-top,0px)+0.75rem))] pb-3.5 shrink-0">
+      <header className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] px-4 sm:px-6 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-3 shrink-0">
         <div className="max-w-lg md:max-w-xl lg:max-w-2xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button

@@ -1,14 +1,22 @@
 // src/components/BottomNav.tsx
 import { memo } from 'react';
-import { Home, ListOrdered, Users, User, Plus } from 'lucide-react';
+import { Home, ListOrdered, Users, User, Plus, UserPlus } from 'lucide-react';
+
+export type BottomNavActionMode = 'ride' | 'friend' | 'group';
 
 interface BottomNavProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
-  onAddRide: () => void;
+  primaryActionMode?: BottomNavActionMode;
+  onPrimaryAction: () => void;
 }
 
-export const BottomNav = memo(function BottomNav({ activeTab, setActiveTab, onAddRide }: BottomNavProps) {
+export const BottomNav = memo(function BottomNav({
+  activeTab,
+  setActiveTab,
+  primaryActionMode = 'ride',
+  onPrimaryAction,
+}: BottomNavProps) {
   const leftItems = [
     { id: 'home', label: 'Início', icon: Home },
     { id: 'viagens', label: 'Rachas', icon: ListOrdered },
@@ -18,6 +26,13 @@ export const BottomNav = memo(function BottomNav({ activeTab, setActiveTab, onAd
     { id: 'amigos', label: 'Contatos', icon: Users },
     { id: 'perfil', label: 'Perfil', icon: User },
   ];
+
+  const primaryActionLabel =
+    primaryActionMode === 'friend'
+      ? 'Adicionar Amigo'
+      : primaryActionMode === 'group'
+      ? 'Novo Grupo'
+      : 'Novo Racha';
 
   const renderNavItem = (item: { id: string; label: string; icon: typeof Home }) => {
     const Icon = item.icon;
@@ -29,21 +44,21 @@ export const BottomNav = memo(function BottomNav({ activeTab, setActiveTab, onAd
         type="button"
         onClick={() => setActiveTab(item.id)}
         aria-current={isActive ? 'page' : undefined}
-        className={`relative flex flex-col items-center justify-center flex-1 h-full py-1 min-h-[48px] gap-0.5 transition-all active:scale-95 ${
+        className={`relative flex flex-col items-center justify-center flex-1 h-full gap-0.5 transition-all active:scale-95 ${
           isActive
             ? 'text-[var(--primary)]'
             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
         }`}
       >
         <div
-          className={`flex items-center justify-center px-3 py-1 rounded-full transition-colors ${
+          className={`flex items-center justify-center px-3 py-0.5 rounded-full transition-colors ${
             isActive ? 'bg-[var(--primary-light)]' : 'bg-transparent'
           }`}
         >
           <Icon size={20} strokeWidth={isActive ? 2.4 : 2} className="shrink-0" />
         </div>
         <span
-          className={`text-[11px] tracking-tight truncate max-w-full ${
+          className={`text-[11px] leading-tight tracking-tight truncate max-w-full ${
             isActive ? 'font-bold' : 'font-medium'
           }`}
         >
@@ -54,25 +69,31 @@ export const BottomNav = memo(function BottomNav({ activeTab, setActiveTab, onAd
   };
 
   return (
-    <nav className="fixed bottom-0 left-0 w-full bg-[var(--bg-surface)] border-t border-[var(--border-color)] pb-[max(env(safe-area-inset-bottom,0px),12px)] z-30 select-none">
-      <div className="flex justify-around items-center h-16 max-w-lg md:max-w-xl lg:max-w-2xl mx-auto px-2 sm:px-4">
+    <nav className="fixed bottom-0 left-0 w-full bg-[var(--bg-surface)] border-t border-[var(--border-color)] pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] z-30 select-none">
+      <div className="flex justify-around items-center h-12 max-w-lg md:max-w-xl lg:max-w-2xl mx-auto px-2 sm:px-4">
         {leftItems.map(renderNavItem)}
 
-        {/* Botão Central de Acesso Rápido ao Novo Racha (1 toque de qualquer tela) */}
-        <div className="flex flex-col items-center justify-center flex-1 h-full relative">
+        {/* Botão Central Contextual (Novo Racha / Adicionar Amigo / Novo Grupo) */}
+        <div className="flex items-center justify-center flex-1 h-full relative">
           <button
             id="bottom-nav-add-ride"
             type="button"
-            onClick={onAddRide}
-            title="Adicionar novo racha (Atalho: N)"
-            aria-label="Adicionar novo racha"
-            className="-mt-6 w-14 h-14 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white flex items-center justify-center shadow-lg ring-4 ring-[var(--bg-surface)] transition-all hover:scale-105 active:scale-95 cursor-pointer"
+            onClick={onPrimaryAction}
+            title={primaryActionLabel}
+            aria-label={primaryActionLabel}
+            className="-mt-3 w-13 h-13 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white flex items-center justify-center shadow-lg ring-4 ring-[var(--bg-surface)] transition-all hover:scale-105 active:scale-95 cursor-pointer"
           >
-            <Plus size={26} strokeWidth={2.6} />
+            {primaryActionMode === 'friend' ? (
+              <UserPlus size={22} strokeWidth={2.2} />
+            ) : primaryActionMode === 'group' ? (
+              <div className="relative flex items-center justify-center">
+                <Users size={21} strokeWidth={2.1} />
+                <Plus size={12} strokeWidth={2.8} className="-ml-1 -mt-3" />
+              </div>
+            ) : (
+              <Plus size={25} strokeWidth={2.6} />
+            )}
           </button>
-          <span className="text-[10px] font-bold text-[var(--primary)] tracking-tight mt-0.5 leading-none">
-            Rachar
-          </span>
         </div>
 
         {rightItems.map(renderNavItem)}
