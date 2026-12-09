@@ -1142,12 +1142,10 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
 
             {/* Membros e Saldos Individuais */}
             <div>
-              <div className="flex justify-between items-center gap-3 mb-3">
-                <div className="min-w-0">
-                  <h4 className="text-[var(--text-primary)] text-h2 leading-tight whitespace-nowrap">
-                    Membros
-                  </h4>
-                  <span className="mt-1 inline-flex text-caption text-[var(--text-secondary)] font-semibold bg-[var(--bg-subtle)] border border-[var(--border-color)] px-2.5 py-0.5 rounded-full whitespace-nowrap">
+              <div className="flex justify-between items-center gap-2 mb-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h4 className="text-[var(--text-primary)] text-h2 whitespace-nowrap">Membros</h4>
+                  <span className="text-caption text-[var(--text-secondary)] font-semibold bg-[var(--bg-subtle)] border border-[var(--border-color)] px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
                     {pendenciasCount} {pendenciasCount === 1 ? 'pendência' : 'pendências'}
                   </span>
                 </div>
@@ -1155,13 +1153,15 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                 <button
                   type="button"
                   onClick={() => setShowAddMemberSection(!showAddMemberSection)}
-                  className={`px-3 py-1.5 rounded-full text-caption font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-95 ${
+                  aria-label="Adicionar participante"
+                  title="Adicionar participante"
+                  className={`w-9 h-9 rounded-full border border-dashed flex items-center justify-center shrink-0 active:scale-95 transition-colors ${
                     showAddMemberSection
-                      ? 'bg-[var(--primary)] text-white'
-                      : 'bg-[var(--primary)]/10 hover:bg-[var(--primary)]/20 text-[var(--primary)]'
+                      ? 'bg-[var(--primary)] border-[var(--primary)] text-white'
+                      : 'bg-[var(--bg-subtle)] border-[var(--primary)]/50 text-[var(--primary)]'
                   }`}
                 >
-                  Adicionar participante
+                  <Plus size={16} strokeWidth={2.5} />
                 </button>
               </div>
 
