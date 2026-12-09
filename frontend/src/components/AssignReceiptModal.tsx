@@ -574,7 +574,6 @@ export function AssignReceiptModal({
                     value={amountStr}
                     onChange={handleAmountChange}
                     placeholder="0,00"
-                    autoFocus
                     className="bg-[var(--bg-surface)] border border-[var(--border-color)] focus:border-[var(--primary)] rounded-xl py-2.5 px-4 text-display font-bold text-[var(--text-primary)] text-center w-48 outline-none transition-colors"
                   />
                 </div>

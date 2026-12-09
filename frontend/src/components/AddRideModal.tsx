@@ -367,15 +367,6 @@ function AddRideContent({
     carregarDados();
   }, [carregarDados]);
 
-  // Foco inicial no valor apenas ao criar novo racha
-  useEffect(() => {
-    if (!isEditing) {
-      const timer = setTimeout(() => amountInputRef.current?.focus(), 80);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-  }, [isEditing]);
-
   // Registra na pilha global de modais (somente quando nenhum sub-modal está aberto)
   useModalBackHandler(
     !isParticipantsPickerOpen && !isTagEditorOpen && !isAddFriendOpen && !isAddGroupOpen,

@@ -223,7 +223,6 @@ export function PixModal({
                 onChange={handleAmountChange}
                 placeholder="0,00"
                 className="bg-transparent text-display text-[var(--text-primary)] outline-none w-44 text-center border-b border-dashed border-[var(--border-color)] focus:border-[var(--primary)] focus:text-[var(--primary)] transition-all"
-                autoFocus
               />
             </div>
 

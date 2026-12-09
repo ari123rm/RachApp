@@ -92,7 +92,6 @@ function AddGroupModalContent({
   const [isAddFriendOpen, setIsAddFriendOpen] = useState(false);
 
   const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const codeInputRef = useRef<HTMLInputElement | null>(null);
 
   const sheetRef = useModalBackHandler(!isAvatarModalOpen && !isAddFriendOpen, onClose);
 
@@ -123,14 +122,6 @@ function AddGroupModalContent({
   useEffect(() => {
     carregarAmigos();
   }, [carregarAmigos]);
-
-  useEffect(() => {
-    if (mode === 'join' && !isEditing) {
-      const timer = setTimeout(() => codeInputRef.current?.focus(), 80);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-  }, [mode, isEditing]);
 
   const showError = (msg: string) => {
     setErro(msg);
@@ -333,7 +324,6 @@ function AddGroupModalContent({
                   <div className="h-14 bg-[var(--bg-surface)] rounded-2xl px-4 flex items-center justify-center gap-2 border border-[var(--border-color)] focus-within:border-[var(--primary)] focus-within:ring-2 focus-within:ring-[var(--primary-focus-ring)] transition-colors">
                     <Hash size={18} strokeWidth={2.2} className="text-[var(--primary)] shrink-0" />
                     <input
-                      ref={codeInputRef}
                       type="text"
                       placeholder="G4P8X2"
                       value={groupCodeInput}

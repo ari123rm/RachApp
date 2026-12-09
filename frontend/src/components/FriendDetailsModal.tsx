@@ -920,7 +920,6 @@ export function FriendDetailsModal({
                 value={paymentAmount}
                 onChange={handlePaymentAmountChange}
                 className="w-full h-12 bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-xl pl-12 pr-4 text-[var(--text-primary)] text-h2 font-display font-bold focus:outline-none focus:border-[var(--primary)] transition-colors"
-                autoFocus
               />
             </div>
 

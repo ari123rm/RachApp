@@ -117,9 +117,13 @@ function EditProfileContent({
   useEffect(() => {
     if (!focusField) return;
     const timer = setTimeout(() => {
-      if (focusField === 'name') nameInputRef.current?.focus();
-      if (focusField === 'phone') phoneInputRef.current?.focus();
-      if (focusField === 'pix') pixInputRef.current?.focus();
+      const target =
+        focusField === 'name'
+          ? nameInputRef.current
+          : focusField === 'phone'
+            ? phoneInputRef.current
+            : pixInputRef.current;
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 90);
     return () => clearTimeout(timer);
   }, [focusField]);
