@@ -661,7 +661,7 @@ function AddGroupModalContent({
           </div>
 
           {/* 3. Rodapé Fixo com Validação Inline + CTA Direto */}
-          <div className="px-5 pt-3 pb-[max(2rem,calc(env(safe-area-inset-bottom,0px)+1.25rem))] sm:pb-5 border-t border-[var(--border-color)] bg-[var(--bg-surface)] space-y-2.5 shrink-0">
+          <div className="px-5 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:py-4 border-t border-[var(--border-color)] bg-[var(--bg-surface)] space-y-2.5 shrink-0">
             {erro && (
               <div
                 key={shakeKey}

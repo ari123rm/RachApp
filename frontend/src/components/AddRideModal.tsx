@@ -2065,7 +2065,7 @@ function AddRideContent({
         </main>
 
         {/* 3. Rodapé fixo com botão único de salvar */}
-        <footer className="bg-[var(--bg-surface)] border-t border-[var(--border-color)] px-4 sm:px-6 pt-3 pb-[max(2rem,calc(env(safe-area-inset-bottom,0px)+1.25rem))] sm:pb-5 shrink-0">
+        <footer className="bg-[var(--bg-surface)] border-t border-[var(--border-color)] px-4 sm:px-6 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pt-4 sm:pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] shrink-0">
           <div className="max-w-xl mx-auto w-full space-y-2.5">
             {errorMessage && (
               <div

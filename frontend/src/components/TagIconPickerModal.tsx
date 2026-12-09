@@ -257,7 +257,7 @@ function TagIconPickerContent({
         </div>
 
         {/* Sticky Footer */}
-        <div className="px-5 pt-3.5 pb-[max(2rem,calc(env(safe-area-inset-bottom,0px)+1.25rem))] sm:pb-5 border-t border-[var(--border-color)] bg-[var(--bg-surface)] flex items-center gap-2.5 shrink-0">
+        <div className="px-5 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:py-4 border-t border-[var(--border-color)] bg-[var(--bg-surface)] flex items-center gap-2.5 shrink-0">
           {editingTag && onDelete && (
             <button
               type="button"
