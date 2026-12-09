@@ -243,15 +243,6 @@ export function AddFriendModal({
                   >
                     {isEditing ? 'Editar amigo' : 'Adicionar amigo'}
                   </h2>
-                  <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
-                    {isEditing
-                      ? 'Atualize os dados ou preferências do contato'
-                      : mode === 'code'
-                      ? 'Conecte usando o código RachApp'
-                      : mode === 'contacts'
-                      ? 'Importe direto da agenda do celular'
-                      : 'Cadastre manualmente nome, WhatsApp e Pix'}
-                  </p>
                 </div>
               </div>
 
@@ -324,11 +315,11 @@ export function AddFriendModal({
               <div className="space-y-4 animate-fade-in">
                 <div className="rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-color)] p-4 space-y-3">
                   <div className="text-center space-y-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                    <span className="text-xs font-bold text-[var(--text-secondary)]">
                       Código do amigo
                     </span>
                     <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                      Cole o código de quem já tem conta no RachApp para puxar nome, foto e Pix automaticamente.
+                      Cole o código de quem já tem conta no RachApp para puxar nome, foto e PIX automaticamente.
                     </p>
                   </div>
 
@@ -460,7 +451,7 @@ export function AddFriendModal({
                   <div className="flex-1 min-w-0">
                     <label
                       htmlFor="add-friend-name"
-                      className="block text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+                      className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5"
                     >
                       Nome do amigo
                     </label>
@@ -646,7 +637,7 @@ export function AddFriendModal({
                 <div>
                   <label
                     htmlFor="add-friend-phone"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+                    className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5"
                   >
                     WhatsApp com DDD (opcional)
                   </label>
@@ -668,13 +659,13 @@ export function AddFriendModal({
                   </div>
                 </div>
 
-                {/* Chave Pix */}
+                {/* Chave PIX */}
                 <div>
                   <label
                     htmlFor="add-friend-pix"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+                    className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5"
                   >
-                    Chave Pix (opcional)
+                    Chave PIX (opcional)
                   </label>
                   <div className="h-12 bg-[var(--bg-subtle)] rounded-xl px-3.5 flex items-center border border-[var(--border-color)] focus-within:border-[var(--primary)] focus-within:bg-[var(--bg-surface)] focus-within:ring-2 focus-within:ring-[var(--primary-focus-ring)] transition-colors">
                     <QrCode
@@ -695,7 +686,7 @@ export function AddFriendModal({
 
                 {/* Regra de convites deste amigo */}
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  <label className="block text-xs font-bold text-[var(--text-secondary)]">
                     Convites de racha deste amigo
                   </label>
                   <div className="grid grid-cols-3 gap-1 bg-[var(--bg-subtle)] p-1 rounded-xl border border-[var(--border-color)]">

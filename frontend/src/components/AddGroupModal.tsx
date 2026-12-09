@@ -503,14 +503,6 @@ function AddGroupModalContent({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setIsAddFriendOpen(true)}
-                        className="h-8 px-2.5 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1 transition-opacity whitespace-nowrap active:scale-95"
-                      >
-                        <UserPlus size={13} strokeWidth={2.2} className="shrink-0" />
-                        <span>Novo amigo</span>
-                      </button>
                       {selecionados.length > 0 && (
                         <button
                           type="button"
@@ -520,6 +512,15 @@ function AddGroupModalContent({
                           Limpar
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => setIsAddFriendOpen(true)}
+                        aria-label="Novo amigo"
+                        title="Novo amigo"
+                        className="w-9 h-9 rounded-full bg-[var(--bg-subtle)] border border-dashed border-[var(--primary)]/50 text-[var(--primary)] flex items-center justify-center shrink-0 active:scale-95 transition-colors"
+                      >
+                        <UserPlus size={15} strokeWidth={2.2} />
+                      </button>
                     </div>
                   </div>
 
