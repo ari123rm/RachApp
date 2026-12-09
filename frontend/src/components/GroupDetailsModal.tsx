@@ -807,14 +807,14 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
     { id: 'tudo' as const, label: 'Tudo', count: contagensGrupo.tudo },
     {
       id: 'a_pagar' as const,
-      label: 'A Pagar',
+      label: 'A pagar',
       count: contagensGrupo.aPagar,
       icon: TrendingDown,
       color: 'text-[#F43F5E]',
     },
     {
       id: 'a_receber' as const,
-      label: 'A Receber',
+      label: 'A receber',
       count: contagensGrupo.aReceber,
       icon: TrendingUp,
       color: 'text-[#10B981]',
@@ -912,21 +912,21 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
           >
             <ChevronLeft size={24} strokeWidth={2} />
           </button>
-          <h2 className="text-h2 text-[var(--text-primary)] truncate px-2">Detalhes do Grupo</h2>
+          <h2 className="text-h2 text-[var(--text-primary)] truncate px-2">Detalhes do grupo</h2>
           <div className="flex items-center gap-1 shrink-0">
             {isGroupCreator ? (
               <>
                 <button
                   onClick={() => setIsEditGroupOpen(true)}
                   className="p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] rounded-full transition-colors"
-                  title="Editar Grupo"
+                  title="Editar grupo"
                 >
                   <Pencil size={18} strokeWidth={2} />
                 </button>
                 <button
                   onClick={handleDeleteGroup}
                   className="p-2 text-[#F43F5E] hover:bg-[var(--rose-bg)] rounded-full transition-colors"
-                  title="Excluir Grupo"
+                  title="Excluir grupo"
                 >
                   <Trash2 size={18} strokeWidth={2} />
                 </button>
@@ -936,8 +936,8 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                 type="button"
                 onClick={handleLeaveGroup}
                 disabled={isLeavingGroup}
-                className="px-2.5 py-1.5 text-xs font-semibold text-[#F43F5E] hover:bg-[var(--rose-bg)] rounded-full transition-colors flex items-center gap-1 disabled:opacity-50"
-                title="Sair do Grupo"
+                className="px-2.5 py-1.5 text-xs font-semibold text-[#F43F5E] hover:bg-[var(--rose-bg)] rounded-full transition-colors flex items-center gap-1 whitespace-nowrap disabled:opacity-50"
+                title="Sair do grupo"
               >
                 <LogOut size={15} strokeWidth={2} />
                 <span>Sair</span>
@@ -954,100 +954,99 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
           <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-5">
             {/* Card Principal do Grupo */}
             <div className="ds-card">
-              <div className="flex justify-between items-center mb-4">
-                <div className="flex items-center gap-3">
-                  {/* Ícone Circular do Grupo */}
-                  <div className="relative shrink-0">
-                    <div
-                      onClick={() => {
-                        if (isGroupCreator) setIsEditAvatarOpen(true);
-                      }}
-                      className={`w-12 h-12 rounded-full overflow-hidden bg-[var(--primary)]/10 border border-[var(--primary)]/30 flex items-center justify-center text-[var(--primary)] transition-colors ${
-                        isGroupCreator ? 'cursor-pointer hover:border-[var(--primary)]' : ''
-                      }`}
-                    >
-                      {grupo.avatar_url ? (
-                        <img
-                          src={grupo.avatar_url}
-                          alt={grupo.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <Users size={22} strokeWidth={2} />
-                      )}
-                    </div>
-                    {isGroupCreator && (
-                      <button
-                        type="button"
-                        onClick={() => setIsEditAvatarOpen(true)}
-                        title="Editar ícone do grupo"
-                        className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white flex items-center justify-center shadow-sm border border-[var(--bg-surface)] active:scale-90 transition-transform"
-                      >
-                        <Pencil size={10} strokeWidth={2.5} />
-                      </button>
+              <div className="flex items-center gap-3 mb-4 min-w-0">
+                {/* Ícone Circular do Grupo */}
+                <div className="relative shrink-0">
+                  <div
+                    onClick={() => {
+                      if (isGroupCreator) setIsEditAvatarOpen(true);
+                    }}
+                    className={`w-12 h-12 rounded-full overflow-hidden bg-[var(--primary)]/10 border border-[var(--primary)]/30 flex items-center justify-center text-[var(--primary)] transition-colors ${
+                      isGroupCreator ? 'cursor-pointer hover:border-[var(--primary)]' : ''
+                    }`}
+                  >
+                    {grupo.avatar_url ? (
+                      <img
+                        src={grupo.avatar_url}
+                        alt={grupo.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Users size={22} strokeWidth={2} />
                     )}
                   </div>
-
-                  <div>
-                    <h3 className="text-[var(--text-primary)] text-h2 leading-tight">{grupo.name}</h3>
-                    <div className="flex items-center mt-1.5">
-                      <div className="flex -space-x-2">
-                        <div className="w-8 h-8 rounded-full overflow-hidden bg-[var(--primary)] text-white font-bold text-caption flex items-center justify-center border-2 border-[var(--bg-surface)]">
-                          {myConfig.avatar_url ? (
-                            <img
-                              src={myConfig.avatar_url}
-                              alt="Você"
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            'V'
-                          )}
-                        </div>
-                        {memberBalances.slice(0, 4).map((m) => {
-                          const friendObj = todosAmigos.find((a) => a.id === m.friendId);
-                          const memberAvatar = m.avatar_url || friendObj?.avatar_url;
-                          return (
-                            <div
-                              key={m.friendId}
-                              style={
-                                memberAvatar ? undefined : { backgroundColor: getAvatarColor(m.color) }
-                              }
-                              className="w-8 h-8 rounded-full overflow-hidden text-white font-bold text-caption flex items-center justify-center border-2 border-[var(--bg-surface)]"
-                            >
-                              {memberAvatar ? (
-                                <img
-                                  src={memberAvatar}
-                                  alt={m.name}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                m.name[0]?.toUpperCase()
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <span className="text-caption text-[var(--text-secondary)] ml-2">
-                        {memberBalances.length + 1} participantes
-                      </span>
-                    </div>
-                  </div>
+                  {isGroupCreator && (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditAvatarOpen(true)}
+                      title="Editar ícone do grupo"
+                      className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white flex items-center justify-center shadow-sm border border-[var(--bg-surface)] active:scale-90 transition-transform"
+                    >
+                      <Pencil size={10} strokeWidth={2.5} />
+                    </button>
+                  )}
                 </div>
 
-                <span className="text-caption font-semibold bg-[var(--emerald-bg)] text-[#10B981] border border-[var(--emerald-border)] px-2.5 py-1 rounded-full shrink-0">
-                  • ATIVO
-                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-[var(--text-primary)] text-h2 leading-tight truncate">
+                    {grupo.name}
+                  </h3>
+                  <div className="flex items-center gap-2 mt-1.5 min-w-0">
+                    <div className="flex -space-x-2 shrink-0">
+                      <div className="w-7 h-7 rounded-full overflow-hidden bg-[var(--primary)] text-white font-bold text-[11px] flex items-center justify-center border-2 border-[var(--bg-surface)]">
+                        {myConfig.avatar_url ? (
+                          <img
+                            src={myConfig.avatar_url}
+                            alt="Você"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          'V'
+                        )}
+                      </div>
+                      {memberBalances.slice(0, 4).map((m) => {
+                        const friendObj = todosAmigos.find((a) => a.id === m.friendId);
+                        const memberAvatar = m.avatar_url || friendObj?.avatar_url;
+                        return (
+                          <div
+                            key={m.friendId}
+                            style={
+                              memberAvatar ? undefined : { backgroundColor: getAvatarColor(m.color) }
+                            }
+                            className="w-7 h-7 rounded-full overflow-hidden text-white font-bold text-[11px] flex items-center justify-center border-2 border-[var(--bg-surface)]"
+                          >
+                            {memberAvatar ? (
+                              <img
+                                src={memberAvatar}
+                                alt={m.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              m.name[0]?.toUpperCase()
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <span className="text-caption text-[var(--text-secondary)] whitespace-nowrap">
+                      {memberBalances.length + 1}{' '}
+                      {memberBalances.length + 1 === 1 ? 'participante' : 'participantes'}
+                    </span>
+                  </div>
+                </div>
               </div>
 
               {grupo.invite_code && (
-                <div className="mb-4 flex items-center justify-between gap-2 bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-xl px-3.5 py-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Hash size={15} strokeWidth={2.2} className="text-[var(--primary)] shrink-0" />
+                <div className="mb-4 flex items-center justify-between gap-2.5 bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-xl px-3 py-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[var(--primary-light)] text-[var(--primary)] flex items-center justify-center shrink-0">
+                      <Hash size={15} strokeWidth={2.2} />
+                    </div>
                     <div className="min-w-0">
-                      <span className="text-[10px] uppercase tracking-wider font-semibold text-[var(--text-secondary)] block leading-none">
-                        Código de Convite do Grupo
+                      <span className="text-[11px] font-medium text-[var(--text-secondary)] block leading-tight whitespace-nowrap">
+                        Código do grupo
                       </span>
-                      <span className="text-sm font-mono font-bold text-[var(--text-primary)] tracking-wider">
+                      <span className="text-sm font-mono font-bold text-[var(--text-primary)] tracking-wider leading-tight">
                         {grupo.invite_code}
                       </span>
                     </div>
@@ -1064,7 +1063,7 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                         alert(`Código do grupo: ${grupo.invite_code}`);
                       }
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 shrink-0"
+                    className="px-3 py-1.5 rounded-lg bg-[var(--primary-light)] text-[var(--primary)] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 shrink-0 whitespace-nowrap"
                     title="Copiar código do grupo"
                   >
                     {copiedGroupCode ? (
@@ -1075,7 +1074,7 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                     ) : (
                       <>
                         <Copy size={13} strokeWidth={2} />
-                        <span>Copiar Código</span>
+                        <span>Copiar</span>
                       </>
                     )}
                   </button>
@@ -1097,7 +1096,7 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                 >
                   R$ {moneyConverter(Math.abs(userNet))}
                 </span>
-                <span className="text-caption text-[var(--text-secondary)] font-semibold">
+                <span className="text-caption text-[var(--text-secondary)] font-semibold whitespace-nowrap">
                   {userNet > 0.01 ? 'a receber' : userNet < -0.01 ? 'a pagar' : 'tudo quitado'}
                 </span>
               </div>
@@ -1107,12 +1106,12 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                   onClick={() => setIsAddRideOpen(true)}
                   className="w-full ds-btn-primary"
                 >
-                  <Plus size={18} strokeWidth={2} /> Novo Racha
+                  <Plus size={18} strokeWidth={2} /> Novo racha
                 </button>
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     onClick={handleCompartilharResumoGrupo}
-                    className="h-12 bg-[#10B981] hover:bg-[#059669] text-white font-semibold px-3.5 rounded-xl text-body2 flex items-center justify-center gap-1.5 transition-all active:scale-95 truncate shadow-sm"
+                    className="h-12 bg-[#10B981] hover:bg-[#059669] text-white font-semibold px-3 rounded-xl text-body2 flex items-center justify-center gap-1.5 transition-all active:scale-95 whitespace-nowrap shadow-sm"
                     title="Compartilhar resumo completo do grupo no WhatsApp"
                   >
                     <svg
@@ -1128,14 +1127,14 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                     >
                       <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
                     </svg>
-                    <span className="truncate">Resumo Zap</span>
+                    <span>Resumo Zap</span>
                   </button>
                   <button
                     onClick={handleCobrarGrupo}
-                    className="ds-btn-secondary px-3.5 truncate"
+                    className="h-12 bg-[var(--primary-light)] hover:brightness-95 text-[var(--primary-dark)] font-semibold px-3 rounded-xl text-body2 flex items-center justify-center gap-1.5 transition-all active:scale-95 whitespace-nowrap"
                   >
                     <QrCode size={16} strokeWidth={2} className="shrink-0 text-[var(--primary)]" />
-                    <span className="truncate">QR Code Pix</span>
+                    <span>QR Code PIX</span>
                   </button>
                 </div>
               </div>
@@ -1143,34 +1142,41 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
 
             {/* Membros e Saldos Individuais */}
             <div>
-              <div className="flex justify-between items-center mb-3">
-                <div className="flex items-center gap-2">
-                  <h4 className="text-[var(--text-primary)] text-h2">Membros</h4>
-                  <span className="text-caption text-[var(--text-secondary)] uppercase font-semibold tracking-wider bg-[var(--bg-subtle)] border border-[var(--border-color)] px-2.5 py-0.5 rounded-full">
-                    {pendenciasCount} {pendenciasCount === 1 ? 'PENDÊNCIA' : 'PENDÊNCIAS'}
+              <div className="flex justify-between items-center gap-2 mb-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h4 className="text-[var(--text-primary)] text-h2 whitespace-nowrap">Membros</h4>
+                  <span className="text-caption text-[var(--text-secondary)] font-semibold bg-[var(--bg-subtle)] border border-[var(--border-color)] px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
+                    {pendenciasCount} {pendenciasCount === 1 ? 'pendência' : 'pendências'}
                   </span>
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => setShowAddMemberSection(!showAddMemberSection)}
-                  className="text-caption bg-[var(--primary)]/10 hover:bg-[var(--primary)]/20 text-[var(--primary)] px-3 py-1.5 rounded-full font-semibold flex items-center gap-1 transition-colors"
+                  aria-label="Adicionar amigo"
+                  title="Adicionar amigo"
+                  className={`w-9 h-9 rounded-full border border-dashed flex items-center justify-center shrink-0 active:scale-95 transition-colors ${
+                    showAddMemberSection
+                      ? 'bg-[var(--primary)] border-[var(--primary)] text-white'
+                      : 'bg-[var(--bg-subtle)] border-[var(--primary)]/50 text-[var(--primary)]'
+                  }`}
                 >
-                  <UserPlus size={14} strokeWidth={2} /> Adicionar Amigo
+                  <UserPlus size={15} strokeWidth={2.2} />
                 </button>
               </div>
 
               {showAddMemberSection && (
                 <div className="mb-4 ds-card-sm space-y-3 animate-fade-in">
-                  <div className="flex justify-between items-center">
-                    <p className="text-caption font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
-                      Selecionar dos seus Amigos
+                  <div className="flex justify-between items-center gap-2">
+                    <p className="text-caption font-semibold text-[var(--text-secondary)] truncate">
+                      Selecionar dos seus amigos
                     </p>
                     <button
                       type="button"
                       onClick={() => setIsCreateFriendOpen(true)}
-                      className="text-caption text-[var(--primary)] font-semibold flex items-center gap-1 hover:underline"
+                      className="text-caption text-[var(--primary)] font-semibold flex items-center gap-1 hover:underline whitespace-nowrap shrink-0"
                     >
-                      <Plus size={14} strokeWidth={2} /> Criar Novo Amigo
+                      <Plus size={14} strokeWidth={2} /> Novo amigo
                     </button>
                   </div>
 
@@ -1184,7 +1190,7 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                         onClick={() => setIsCreateFriendOpen(true)}
                         className="ds-btn-primary px-4 text-caption"
                       >
-                        <UserPlus size={15} strokeWidth={2} /> Cadastrar Novo Amigo
+                        <UserPlus size={15} strokeWidth={2} /> Cadastrar novo amigo
                       </button>
                     </div>
                   ) : (
@@ -1324,7 +1330,7 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                                 Você deve R$ {moneyConverter(Math.abs(m.owesYou))}
                               </p>
                             ) : (
-                              <span className="text-caption text-[#10B981] flex items-center gap-1 font-semibold">
+                              <span className="text-caption text-[#10B981] flex items-center gap-1 font-semibold whitespace-nowrap">
                                 <CheckCircle2 size={14} strokeWidth={2} /> Quitado
                               </span>
                             )}
@@ -1351,7 +1357,7 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                                   amount: Math.abs(m.owesYou),
                                 })
                               }
-                              className="px-3 py-1.5 bg-[var(--rose-bg)] text-[#F43F5E] border border-[var(--rose-border)] hover:opacity-90 rounded-xl text-caption font-semibold flex items-center gap-1 transition-colors shrink-0"
+                              className="px-3 py-1.5 bg-[var(--rose-bg)] text-[#F43F5E] border border-[var(--rose-border)] hover:opacity-90 rounded-xl text-caption font-semibold flex items-center gap-1 transition-colors shrink-0 whitespace-nowrap"
                               title="Pagar mediante comprovante"
                             >
                               <Upload size={13} strokeWidth={2} /> Pagar
@@ -1368,12 +1374,12 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
             {/* Rotas de Acerto Direto entre Participantes */}
             {grupo.transfers && grupo.transfers.length > 0 && (
               <div className="ds-card-sm">
-                <div className="flex justify-between items-center mb-3">
-                  <h4 className="text-[var(--text-primary)] font-semibold text-body2 flex items-center gap-2">
-                    <QrCode size={16} strokeWidth={2} className="text-[var(--primary)]" />
-                    Rotas de Acerto (Pix)
+                <div className="flex justify-between items-center gap-2 mb-3">
+                  <h4 className="text-[var(--text-primary)] font-semibold text-body2 flex items-center gap-2 min-w-0 truncate">
+                    <QrCode size={16} strokeWidth={2} className="text-[var(--primary)] shrink-0" />
+                    <span className="truncate">Rotas de acerto (PIX)</span>
                   </h4>
-                  <span className="text-caption bg-[var(--primary)]/10 text-[var(--primary)] px-2.5 py-0.5 rounded-full font-semibold">
+                  <span className="text-caption bg-[var(--primary)]/10 text-[var(--primary)] px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0">
                     {grupo.transfers.length} {grupo.transfers.length === 1 ? 'repasse' : 'repasses'}
                   </span>
                 </div>
@@ -1381,22 +1387,22 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                   {grupo.transfers.map((t, idx) => (
                     <div
                       key={idx}
-                      className="bg-[var(--bg-subtle)] p-3 rounded-xl flex items-center justify-between border border-[var(--border-color)]"
+                      className="bg-[var(--bg-subtle)] p-3 rounded-xl flex items-center justify-between gap-2 border border-[var(--border-color)]"
                     >
-                      <div className="flex items-center gap-2 text-caption font-medium">
-                        <span className="font-semibold text-[#F43F5E]">{t.fromName}</span>
-                        <ArrowRight size={14} strokeWidth={2} className="text-[var(--text-secondary)]" />
-                        <span className="font-semibold text-[#10B981]">{t.toName}</span>
+                      <div className="flex items-center gap-1.5 text-caption font-medium min-w-0">
+                        <span className="font-semibold text-[#F43F5E] truncate">{t.fromName}</span>
+                        <ArrowRight size={14} strokeWidth={2} className="text-[var(--text-secondary)] shrink-0" />
+                        <span className="font-semibold text-[#10B981] truncate">{t.toName}</span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-body2 font-display font-bold text-[var(--text-primary)]">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-body2 font-display font-bold text-[var(--text-primary)] whitespace-nowrap">
                           R$ {moneyConverter(t.amount)}
                         </span>
                         <button
                           onClick={() => handleOpenTransferPix(t)}
-                          className="bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)] px-3 py-1.5 rounded-xl text-caption font-semibold transition-colors"
+                          className="bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)] px-3 py-1.5 rounded-xl text-caption font-semibold transition-colors whitespace-nowrap"
                         >
-                          {t.fromName === 'Você' ? 'Pagar' : 'Pix'}
+                          {t.fromName === 'Você' ? 'Pagar' : 'PIX'}
                         </button>
                       </div>
                     </div>
@@ -1407,17 +1413,17 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                   onClick={handleCompartilharResumoGrupo}
                   className="mt-3 w-full h-11 bg-[#10B981]/10 hover:bg-[#10B981]/20 text-[#10B981] border border-[#10B981]/30 font-semibold rounded-xl text-caption flex items-center justify-center gap-2 transition-all active:scale-95"
                 >
-                  <Share2 size={15} strokeWidth={2} />
-                  <span>Compartilhar Resumo Completo no WhatsApp</span>
+                  <Share2 size={15} strokeWidth={2} className="shrink-0" />
+                  <span className="truncate">Compartilhar resumo no WhatsApp</span>
                 </button>
               </div>
             )}
 
             {/* Rachas no Grupo */}
             <div>
-              <div className="flex justify-between items-center mb-3">
-                <h4 className="text-[var(--text-primary)] text-h2">Rachas no Grupo</h4>
-                <span className="text-caption text-[var(--primary)] font-semibold">
+              <div className="flex justify-between items-center gap-2 mb-3">
+                <h4 className="text-[var(--text-primary)] text-h2">Rachas no grupo</h4>
+                <span className="text-caption text-[var(--primary)] font-semibold whitespace-nowrap shrink-0">
                   {expensesFiltradas.length}{' '}
                   {expensesFiltradas.length === 1 ? 'racha' : 'rachas'}
                 </span>
@@ -1466,7 +1472,7 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
               {expensesWithStatus.length === 0 ? (
                 <div className="ds-card text-center">
                   <p className="text-[var(--text-secondary)] text-body2">
-                    Nenhuma despesa registrada neste grupo. Clique em "+ Novo Racha" acima!
+                    Nenhuma despesa registrada neste grupo. Clique em "+ Novo racha" acima!
                   </p>
                 </div>
               ) : expensesFiltradas.length === 0 ? (
@@ -1475,9 +1481,9 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                     Nenhum racha encontrado com o filtro{' '}
                     <span className="text-[var(--primary)] font-semibold">
                       {filtroStatusGrupo === 'a_pagar'
-                        ? 'A Pagar'
+                        ? 'A pagar'
                         : filtroStatusGrupo === 'a_receber'
-                        ? 'A Receber'
+                        ? 'A receber'
                         : 'Quitados'}
                     </span>
                     .
@@ -1541,7 +1547,7 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
                   ) : (
                     <LogOut size={18} strokeWidth={2} />
                   )}
-                  <span>Sair do Grupo</span>
+                  <span>Sair do grupo</span>
                 </button>
               </div>
             )}
