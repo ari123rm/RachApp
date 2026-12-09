@@ -404,13 +404,15 @@ export const Home = memo(function Home({
                       )}
                     </div>
                     <div
-                      className={`absolute -top-0.5 -right-0.5 w-5 h-5 ${
+                      className={`absolute -top-0.5 -right-0.5 w-6 h-6 ${
                         isVoceDeve ? 'bg-[#F43F5E]' : 'bg-[#10B981]'
-                      } rounded-full border-2 border-[var(--bg-app)] flex items-center justify-center shadow-sm select-none`}
+                      } rounded-full border-2 border-[var(--bg-app)] flex items-center justify-center text-white shadow-sm select-none`}
                     >
-                      <span className="text-xs font-bold text-white leading-none select-none block">
-                        {isVoceDeve ? '-' : '+'}
-                      </span>
+                      {isVoceDeve ? (
+                        <TrendingDown size={12} strokeWidth={2.5} />
+                      ) : (
+                        <TrendingUp size={12} strokeWidth={2.5} />
+                      )}
                     </div>
                   </div>
                   <div className="text-center w-full">
@@ -503,13 +505,15 @@ export const Home = memo(function Home({
                       )}
                     </div>
                     <div
-                      className={`absolute -top-0.5 -right-0.5 w-5 h-5 ${
+                      className={`absolute -top-0.5 -right-0.5 w-6 h-6 ${
                         isVoceDeve ? 'bg-[#F43F5E]' : 'bg-[#10B981]'
-                      } rounded-full border-2 border-[var(--bg-app)] flex items-center justify-center shadow-sm select-none`}
+                      } rounded-full border-2 border-[var(--bg-app)] flex items-center justify-center text-white shadow-sm select-none`}
                     >
-                      <span className="text-xs font-bold text-white leading-none select-none block">
-                        {isVoceDeve ? '-' : '+'}
-                      </span>
+                      {isVoceDeve ? (
+                        <TrendingDown size={12} strokeWidth={2.5} />
+                      ) : (
+                        <TrendingUp size={12} strokeWidth={2.5} />
+                      )}
                     </div>
                   </div>
                   <div className="text-center w-full">

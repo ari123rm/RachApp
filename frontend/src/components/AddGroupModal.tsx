@@ -24,8 +24,6 @@ import type { Amigo, Grupo } from '../types';
 
 export type AddGroupMode = 'create' | 'join';
 
-const QUICK_GROUP_NAMES = ['Viagem', 'Churrasco', 'República', 'Rolê', 'Casa', 'Trabalho'];
-
 interface AddGroupModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -454,35 +452,6 @@ function AddGroupModalContent({
                     </div>
                   </div>
                 </div>
-
-                {/* Sugestões rápidas de nome (compactas em linha rolável) */}
-                {!isEditing && (
-                  <div
-                    data-horizontal-scroll="true"
-                    className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide"
-                  >
-                    {QUICK_GROUP_NAMES.map((sugestao) => {
-                      const isSelected = nome.trim().toLowerCase() === sugestao.toLowerCase();
-                      return (
-                        <button
-                          key={sugestao}
-                          type="button"
-                          onClick={() => {
-                            setErro('');
-                            setNome(isSelected ? '' : sugestao);
-                          }}
-                          className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors shrink-0 active:scale-95 ${
-                            isSelected
-                              ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-                              : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {sugestao}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
 
                 {/* Participantes no mesmo modal */}
                 <div className="space-y-2.5 pt-3 border-t border-[var(--border-color)]/70">
