@@ -105,7 +105,7 @@ function AddGroupModalContent({
     groupToEdit.created_by === currentUserId ||
     groupToEdit.created_by === 'me';
 
-  const carregarAmigos = useCallback(async () => {
+  const carregarAmigos = useCallback(async (): Promise<Amigo[]> => {
     try {
       const [lista, sessionUser] = await Promise.all([
         dbService.amigos.getBasicList(),
@@ -116,6 +116,7 @@ function AddGroupModalContent({
         setCurrentUserId(sessionUser.id || '');
         setMyAvatarUrl(sessionUser.avatar_url || null);
       }
+      return lista;
     } finally {
       setIsLoadingAmigos(false);
     }
@@ -266,13 +267,6 @@ function AddGroupModalContent({
                   >
                     {isEditing ? 'Editar grupo' : 'Novo grupo'}
                   </h2>
-                  <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
-                    {isEditing
-                      ? 'Atualize o nome, imagem ou participantes'
-                      : mode === 'join'
-                      ? 'Entre usando o código de convite do grupo'
-                      : 'Defina imagem, nome e participantes'}
-                  </p>
                 </div>
               </div>
 
@@ -756,12 +750,52 @@ function AddGroupModalContent({
       <AddFriendModal
         isOpen={isAddFriendOpen}
         onClose={() => setIsAddFriendOpen(false)}
-        onSuccess={async (novoAmigo) => {
-          await carregarAmigos();
-          if (novoAmigo?.id) {
-            setSelecionados((prev) =>
-              prev.includes(novoAmigo.id) ? prev : [...prev, novoAmigo.id]
-            );
+        onSuccess={async (novoAmigo, todosAdicionados) => {
+          const listaAtualizada = await carregarAmigos();
+          const adicionados =
+            todosAdicionados && todosAdicionados.length > 0
+              ? todosAdicionados
+              : novoAmigo
+              ? [novoAmigo]
+              : [];
+
+          if (adicionados.length > 0) {
+            const idsParaSelecionar: string[] = [];
+            for (const item of adicionados) {
+              if (!item) continue;
+              const matchById = item.id
+                ? listaAtualizada.find((a) => a.id === item.id)
+                : undefined;
+              const itemPhone = (item.telefone || item.phone || '').replace(/\D/g, '');
+              const itemName = (item.nome || item.name || '').trim().toLowerCase();
+              const resolved =
+                matchById ||
+                (itemPhone
+                  ? listaAtualizada.find(
+                      (a) => (a.telefone || a.phone || '').replace(/\D/g, '') === itemPhone
+                    )
+                  : undefined) ||
+                (itemName
+                  ? listaAtualizada.find(
+                      (a) => (a.nome || a.name || '').trim().toLowerCase() === itemName
+                    )
+                  : undefined);
+              const resolvedId = resolved?.id || item.id;
+              if (resolvedId && !idsParaSelecionar.includes(resolvedId)) {
+                idsParaSelecionar.push(resolvedId);
+              }
+            }
+
+            if (idsParaSelecionar.length > 0) {
+              setSelecionados((prev) => {
+                const next = [...prev];
+                for (const id of idsParaSelecionar) {
+                  if (!next.includes(id)) next.push(id);
+                }
+                return next;
+              });
+              setBuscaAmigo('');
+            }
           }
         }}
       />

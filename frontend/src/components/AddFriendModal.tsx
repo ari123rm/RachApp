@@ -30,7 +30,7 @@ export type AddFriendMode = 'manual' | 'code' | 'contacts';
 interface AddFriendModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: (amigoSalvo?: Amigo) => void;
+  onSuccess?: (amigoSalvo?: Amigo, todosAdicionados?: Amigo[]) => void;
   friendToEdit?: Amigo | null;
   initialMode?: AddFriendMode;
 }
@@ -146,7 +146,7 @@ export function AddFriendModal({
     setIsAddingByCode(true);
     try {
       const added = await dbService.amigos.addByCode(clean);
-      if (onSuccess) onSuccess(added);
+      if (onSuccess) onSuccess(added, added ? [added] : []);
       onClose();
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { error?: string } }; message?: string };
@@ -194,7 +194,7 @@ export function AddFriendModal({
         });
       }
 
-      if (onSuccess) onSuccess(saved);
+      if (onSuccess) onSuccess(saved, [saved]);
       onClose();
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : '';
@@ -806,7 +806,7 @@ export function AddFriendModal({
         isOpen={isImportContactsOpen}
         onClose={() => setIsImportContactsOpen(false)}
         onImported={(imported) => {
-          if (onSuccess) onSuccess(imported[0]);
+          if (onSuccess) onSuccess(imported[0], imported);
           onClose();
         }}
       />
