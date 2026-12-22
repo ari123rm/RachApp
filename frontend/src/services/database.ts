@@ -3,7 +3,7 @@ import axios from 'axios';
 import { getSQLiteDB, runSQL, queryAll, queryOne, flushSQLite } from './sqlite';
 import { stripCountryCode } from '../utils/phoneFormatter';
 import { applyBilateralNetting } from '../utils/netting';
-import { mergeReceiptUrls } from '../utils/receiptShare';
+import { mergeReceiptUrls, parseReceiptUrls } from '../utils/receiptShare';
 import type { Amigo, Corrida, Grupo, MembroSaldo, SyncStatus, Transferencia, UserProfile, AppNotification } from '../types';
 
 function generateUUID(): string {
@@ -3109,6 +3109,23 @@ export const dbService = {
         return;
       }
 
+      const currentExp = await queryOne<{ paid_by_friend_id?: string | null }>(
+        'SELECT paid_by_friend_id FROM expenses WHERE id = ?',
+        [corridaId]
+      );
+      const currentPart = await queryOne<{ amount_paid?: number | null; receipt_url?: string | null }>(
+        'SELECT amount_paid, receipt_url FROM expense_participants WHERE expense_id = ? AND friend_id = ?',
+        [corridaId, amigoId]
+      );
+      if (currentExp?.paid_by_friend_id) {
+        if (amigoId === currentExp.paid_by_friend_id) {
+          throw new Error('Não é possível alterar o status de pagamento de quem pagou a conta.');
+        }
+        if (parseReceiptUrls(currentPart?.receipt_url).length > 0 && Number(currentPart?.amount_paid || 0) > 0.005) {
+          throw new Error('Não é possível marcar como pendente um pagamento que possui comprovante anexado.');
+        }
+      }
+
       await runSQL(
         `UPDATE expense_participants SET amount_paid = 0, receipt_url = NULL WHERE expense_id = ? AND friend_id = ?`,
         [corridaId, amigoId],
@@ -3154,10 +3171,24 @@ export const dbService = {
         return;
       }
 
-      const currentPart = await queryOne<{ receipt_url?: string | null }>(
-        'SELECT receipt_url FROM expense_participants WHERE expense_id = ? AND friend_id = ?',
+      const currentExp = await queryOne<{ paid_by_friend_id?: string | null }>(
+        'SELECT paid_by_friend_id FROM expenses WHERE id = ?',
+        [corridaId]
+      );
+      const currentPart = await queryOne<{ amount_paid?: number | null; receipt_url?: string | null }>(
+        'SELECT amount_paid, receipt_url FROM expense_participants WHERE expense_id = ? AND friend_id = ?',
         [corridaId, amigoId]
       );
+      if (currentExp?.paid_by_friend_id) {
+        if (amigoId === currentExp.paid_by_friend_id) {
+          throw new Error('Não é possível alterar o status de pagamento de quem pagou a conta.');
+        }
+        const currentPaid = Number(currentPart?.amount_paid || 0);
+        if (parseReceiptUrls(currentPart?.receipt_url).length > 0 && rounded < currentPaid - 0.005) {
+          throw new Error('Não é possível marcar como pendente um pagamento que possui comprovante anexado.');
+        }
+      }
+
       const mergedPartReceipt =
         rounded <= 0
           ? null

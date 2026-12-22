@@ -730,6 +730,9 @@ export function GroupDetailsModal({ grupoId, isOpen, onClose, onChanged }: Group
           valoresDevidos: Object.fromEntries(
             expParts.map((p: any) => [p.friend_id, Number(p.amount_owed || 0)])
           ),
+          comprovantes: Object.fromEntries(
+            expParts.map((p: any) => [p.friend_id, p.receipt_url || null])
+          ),
         };
 
       const userStatus = getRideStatusForUser(

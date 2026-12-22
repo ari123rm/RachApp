@@ -172,6 +172,8 @@ export function RideDetailsModal({
 
   const valorNumerico = Number(activeRide.valorTotal || 0);
   const voceEhPagador = !activeRide.paidByFriendId;
+  const voceEhCriador = activeRide.isCreator !== false;
+  const podeMarcarPagamentoOutros = voceEhPagador || voceEhCriador;
   const somaPartesAmigos = Object.values(activeRide.valoresDevidos || {}).reduce(
     (acc, v) => acc + Number(v || 0),
     0
@@ -224,9 +226,12 @@ export function RideDetailsModal({
   const handleCreditorTogglePaid = async (
     amigoId: string,
     jaPago: boolean,
-    valorParte: number
+    valorParte: number,
+    hasReceipt = false
   ) => {
-    if (!voceEhPagador || updatingFriendId) return;
+    if (!podeMarcarPagamentoOutros || updatingFriendId) return;
+    if (activeRide.paidByFriendId && amigoId === activeRide.paidByFriendId) return;
+    if (jaPago && !voceEhPagador && hasReceipt) return;
 
     const amigoObj = effectiveParticipantes.find((p: any) => p.id === amigoId);
     const amigoNome = amigoObj?.nome || amigoObj?.name || 'Amigo';
@@ -238,15 +243,18 @@ export function RideDetailsModal({
       const base = prev || activeRide;
       if (!base) return base;
       const novosPagamentos = { ...(base.pagamentos || {}), [amigoId]: novoValor };
-      const allPaid = (base.participantesIds || []).every((pid) => {
+      const allFriendsPaid = (base.participantesIds || []).every((pid) => {
+        if (base.paidByFriendId && pid === base.paidByFriendId) return true;
         if (base.statusParticipantes?.[pid] === 'REJECTED') return false;
         const owed = base.valoresDevidos?.[pid] ?? valorDivididoPadrao;
         return (novosPagamentos[pid] || 0) >= owed - 0.01;
       });
+      const selfPaidOk =
+        !voceParticipa || voceEhPagador || Number(base.selfAmountPaid || 0) >= minhaParte - 0.01;
       return {
         ...base,
         pagamentos: novosPagamentos,
-        isPaied: allPaid,
+        isPaied: allFriendsPaid && selfPaidOk,
       };
     });
 
@@ -272,10 +280,10 @@ export function RideDetailsModal({
       }
 
       if (onUpdated) onUpdated();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Erro ao atualizar pagamento:', err);
       await atualizarNettingEModal(activeRide);
-      alert('Não foi possível atualizar o pagamento. Tente novamente.');
+      alert(err?.message || 'Não foi possível atualizar o pagamento. Tente novamente.');
     } finally {
       setUpdatingFriendId(null);
     }
@@ -636,6 +644,7 @@ export function RideDetailsModal({
                         )?.[1] || null
                       : null);
                 const receiptsDoAmigo = parseReceiptUrls(receiptDoAmigo);
+                const hasReceiptDoAmigo = receiptsDoAmigo.length > 0;
                 const isUpdatingThisFriend = updatingFriendId === p.id;
 
                 return (
@@ -741,28 +750,30 @@ export function RideDetailsModal({
                               <AlertTriangle size={12} strokeWidth={2} />
                               <span>Recusou (parte pendente s/ redistribuição)</span>
                             </span>
-                          ) : voceEhPagador ? (
+                          ) : podeMarcarPagamentoOutros ? (
                             isUpdatingThisFriend ? (
                               <span className="text-caption text-[var(--text-secondary)] flex items-center gap-1 mt-0.5 animate-pulse">
                                 <LoaderCircle size={12} strokeWidth={2} className="animate-spin text-[var(--primary)]" />
                                 <span>Atualizando...</span>
                               </span>
-                            ) : isQuitado && receiptDoAmigo ? (
+                            ) : isQuitado && hasReceiptDoAmigo ? (
                               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                                 <span className="text-caption font-semibold text-[#10B981] flex items-center gap-1">
                                   <Check size={12} strokeWidth={2.5} /> Pago (toque p/ ver)
                                 </span>
-                                <button
-                                  type="button"
-                                  disabled={!!updatingFriendId}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleCreditorTogglePaid(p.id, isQuitado, valorParte);
-                                  }}
-                                  className="text-caption text-[var(--text-secondary)] hover:text-[#F43F5E] underline active:scale-95 transition-transform disabled:opacity-50"
-                                >
-                                  Desfazer
-                                </button>
+                                {voceEhPagador && (
+                                  <button
+                                    type="button"
+                                    disabled={!!updatingFriendId}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleCreditorTogglePaid(p.id, isQuitado, valorParte, hasReceiptDoAmigo);
+                                    }}
+                                    className="text-caption text-[var(--text-secondary)] hover:text-[#F43F5E] underline active:scale-95 transition-transform disabled:opacity-50"
+                                  >
+                                    Desfazer
+                                  </button>
+                                )}
                               </div>
                             ) : (
                               <button
@@ -770,7 +781,7 @@ export function RideDetailsModal({
                                 disabled={!!updatingFriendId}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleCreditorTogglePaid(p.id, isQuitado, valorParte);
+                                  handleCreditorTogglePaid(p.id, isQuitado, valorParte, hasReceiptDoAmigo);
                                 }}
                                 className={`text-caption font-semibold mt-0.5 flex items-center gap-1 active:scale-95 transition-all disabled:opacity-50 ${
                                   isQuitado ? 'text-[#10B981] hover:underline' : 'text-[#F59E0B] hover:underline'
@@ -794,7 +805,7 @@ export function RideDetailsModal({
                               {isQuitado ? (
                                 <>
                                   <Check size={12} strokeWidth={2.5} />{' '}
-                                  {receiptDoAmigo ? 'Pago (toque p/ ver)' : 'Pago'}
+                                  {hasReceiptDoAmigo ? 'Pago (toque p/ ver)' : 'Pago'}
                                 </>
                               ) : (
                                 '• Pendente'

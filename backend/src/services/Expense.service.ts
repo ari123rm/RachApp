@@ -1318,6 +1318,7 @@ export class ExpenseService {
   // 5. Desfazer ou definir pagamento de um participante numa corrida específica
   // Regras:
   // - Quem pagou a conta ("lesado"/credor) pode confirmar ou desfazer o pagamento de qualquer participante sem precisar de comprovante.
+  // - Quem criou o racha (mesmo não sendo o pagante) pode marcar outros participantes como pagos ou pendentes, mas NÃO pode voltar de pago para pendente quando há comprovante anexado.
   // - Quem deve (devedor) SÓ pode informar o pagamento da sua própria parte e MEDIANTE comprovante de pagamento (receiptUrl).
   static async setParticipantPayment(
     userId: string,
@@ -1424,10 +1425,6 @@ export class ExpenseService {
         return updatedSelf;
       }
 
-      if (!userIsCreditor) {
-        throw new Error('Apenas quem pagou a conta pode confirmar ou alterar o pagamento de outros participantes.');
-      }
-
       const resolvedPartMap = await FriendService.resolveFriendIdsForUser(userId, [friendId]);
       const resolvedFriendId = resolvedPartMap.get(friendId) || friendId;
       const part =
@@ -1435,10 +1432,20 @@ export class ExpenseService {
         (expense.participants.length === 1 ? expense.participants[0] : null);
       if (!part) throw new Error('Participante não encontrado neste racha.');
 
+      if (!userIsCreditor && expense.paid_by_friend_id && part.friend_id === expense.paid_by_friend_id) {
+        throw new Error('Não é possível alterar o status de pagamento de quem pagou a conta.');
+      }
+
       const targetAmount =
         amountPaid !== undefined
           ? Math.min(Number(part.amount_owed), Math.max(0, Number(amountPaid)))
           : 0;
+
+      const currentPaid = Number(part.amount_paid || 0);
+      const hasAttachedReceipt = parseReceiptUrlsBackend(part.receipt_url).length > 0;
+      if (!userIsCreditor && hasAttachedReceipt && targetAmount < currentPaid - 0.005) {
+        throw new Error('Não é possível marcar como pendente um pagamento que possui comprovante anexado.');
+      }
 
       const mergedPartReceipt =
         targetAmount <= 0 ? null : mergeReceiptUrlsBackend(part.receipt_url, receiptUrl);
@@ -1451,20 +1458,29 @@ export class ExpenseService {
           },
         },
         data: {
-          amount_paid: targetAmount,
+          amount_paid: Number(targetAmount.toFixed(2)),
           receipt_url: mergedPartReceipt,
         } as any,
       });
 
-      if (part.friend?.phone) {
+      const phonesToNotify = [
+        part.friend?.phone,
+        !userIsCreditor ? expense.paidByFriend?.phone : null,
+      ].filter((phone): phone is string => Boolean(phone && String(phone).trim()));
+
+      if (phonesToNotify.length > 0) {
         try {
           const allUsers = await prisma.user.findMany({ select: { id: true, phone: true } });
-          const targetUser = allUsers.find(
-            (u) => u.id !== userId && phonesMatch(u.phone, part.friend.phone)
-          );
-          if (targetUser) {
-            await this.emitRealtimeExpenseToUser(targetUser.id, expense.id);
-            notifySync(targetUser.id, 'PAYMENT_UPDATED');
+          const notifiedUserIds = new Set<string>();
+          for (const phone of phonesToNotify) {
+            const targetUser = allUsers.find(
+              (u) => u.id !== userId && phonesMatch(u.phone, phone)
+            );
+            if (targetUser && !notifiedUserIds.has(targetUser.id)) {
+              notifiedUserIds.add(targetUser.id);
+              await this.emitRealtimeExpenseToUser(targetUser.id, expense.id);
+              notifySync(targetUser.id, 'PAYMENT_UPDATED');
+            }
           }
         } catch {
           // ignore
