@@ -7,7 +7,16 @@ import { JWT_SECRET } from '../config/env';
 export function normalizePhoneBackend(raw?: string | null): string {
   if (!raw) return '';
   let digits = raw.replace(/\D/g, '');
-  if (digits.length > 11 && digits.startsWith('0')) {
+  if ((digits.length === 14 || digits.length === 15) && digits.startsWith('0055')) {
+    digits = digits.slice(4);
+  }
+  if ((digits.length === 13 || digits.length === 14) && digits.startsWith('550')) {
+    digits = digits.slice(3);
+  }
+  if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
+    digits = digits.slice(2);
+  }
+  while (digits.length > 10 && digits.startsWith('0')) {
     digits = digits.slice(1);
   }
   if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
@@ -74,41 +83,95 @@ export class AuthService {
   }
 
   static async register(data: { name: string; email: string; password_hash: string; phone: string; pix_key?: string }) {
-    if (!data.name || !data.email || !data.password_hash) {
-      throw new Error('Nome, email e senha são obrigatórios.');
+    const cleanName = String(data.name || '').trim();
+    const cleanEmail = String(data.email || '').trim().toLowerCase();
+    const rawPassword = String(data.password_hash || '');
+    const cleanPhone = normalizePhoneBackend(data.phone);
+
+    if (!cleanName || !cleanEmail || !rawPassword) {
+      throw new Error('Nome, e-mail e senha são obrigatórios.');
     }
-    if (!data.phone) {
-      throw new Error('O número de telefone é obrigatório.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error('Informe um endereço de e-mail válido.');
+    }
+    if (rawPassword.length < 4) {
+      throw new Error('A senha deve ter pelo menos 4 caracteres.');
+    }
+    if (!data.phone || cleanPhone.length < 10 || cleanPhone.length > 11) {
+      throw new Error('Informe um número de telefone válido com DDD.');
+    }
+    const ddd = Number(cleanPhone.slice(0, 2));
+    if (isNaN(ddd) || ddd < 11 || ddd > 99) {
+      throw new Error('Informe um DDD válido para o telefone.');
     }
 
-    const cleanEmail = data.email.trim().toLowerCase();
-    const cleanPhone = normalizePhoneBackend(data.phone) || data.phone.trim();
-
-    const existingUser = await prisma.user.findFirst({
-      where: { OR: [{ email: cleanEmail }, { phone: cleanPhone }] },
+    const existingByEmail = await prisma.user.findFirst({
+      where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+      select: { id: true },
     });
-
-    if (existingUser) {
-      throw new Error('Já existe uma conta com este email ou telefone.');
+    if (existingByEmail) {
+      throw new Error('Já existe uma conta cadastrada com este e-mail. Tente fazer login ou redefinir sua senha.');
     }
 
-    const hashedPassword = await bcrypt.hash(data.password_hash, 10);
+    const existingByExactPhone = await prisma.user.findFirst({
+      where: { phone: cleanPhone },
+      select: { id: true },
+    });
+    if (existingByExactPhone) {
+      throw new Error('Já existe uma conta cadastrada com este telefone. Tente fazer login ou redefinir sua senha.');
+    }
+
+    const existingUsersPhones = await prisma.user.findMany({
+      select: { id: true, phone: true },
+    });
+    if (existingUsersPhones.some((u) => phonesMatch(u.phone, cleanPhone))) {
+      throw new Error('Já existe uma conta cadastrada com este telefone. Tente fazer login ou redefinir sua senha.');
+    }
+
+    const hashedPassword = await bcrypt.hash(rawPassword, 10);
     const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const friendCode = await this.generateUniqueFriendCode();
 
-    const user = await prisma.user.create({
-      data: {
-        name: data.name.trim(),
-        email: cleanEmail,
-        phone: cleanPhone,
-        password_hash: hashedPassword,
-        pix_key: data.pix_key ? data.pix_key.trim() : null,
-        friend_code: friendCode,
-        auto_accept_expenses: false,
-        verification_code: verificationCode,
-        phone_verified: false,
-      },
-    });
+    let user: any = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const friendCode = await this.generateUniqueFriendCode();
+      try {
+        user = await prisma.user.create({
+          data: {
+            name: cleanName,
+            email: cleanEmail,
+            phone: cleanPhone,
+            password_hash: hashedPassword,
+            pix_key: data.pix_key ? String(data.pix_key).trim() || null : null,
+            friend_code: friendCode,
+            auto_accept_expenses: false,
+            verification_code: verificationCode,
+            phone_verified: false,
+          },
+        });
+        break;
+      } catch (createErr: any) {
+        if (createErr?.code === 'P2002') {
+          const target = Array.isArray(createErr?.meta?.target)
+            ? createErr.meta.target.join(',')
+            : String(createErr?.meta?.target || '');
+          if (target.includes('friend_code') && attempt < 2) {
+            continue;
+          }
+          if (target.includes('email')) {
+            throw new Error('Já existe uma conta cadastrada com este e-mail.');
+          }
+          if (target.includes('phone')) {
+            throw new Error('Já existe uma conta cadastrada com este telefone.');
+          }
+          throw new Error('Já existe uma conta cadastrada com estes dados.');
+        }
+        throw createErr;
+      }
+    }
+
+    if (!user) {
+      throw new Error('Não foi possível criar a conta. Tente novamente.');
+    }
 
     // Se outros usuários já haviam adicionado este telefone anteriormente, gera solicitações pendentes para aprovação
     try {
@@ -118,22 +181,26 @@ export class AuthService {
           phone: { not: null },
         },
       });
-      for (const of of otherFriends) {
-        if (of.phone && phonesMatch(of.phone, cleanPhone)) {
-          await prisma.friendshipRequest.upsert({
-            where: {
-              sender_id_receiver_id: {
-                sender_id: of.user_id,
-                receiver_id: user.id,
+      for (const otherFriend of otherFriends) {
+        if (otherFriend.phone && phonesMatch(otherFriend.phone, cleanPhone)) {
+          try {
+            await prisma.friendshipRequest.upsert({
+              where: {
+                sender_id_receiver_id: {
+                  sender_id: otherFriend.user_id,
+                  receiver_id: user.id,
+                },
               },
-            },
-            update: {},
-            create: {
-              sender_id: of.user_id,
-              receiver_id: user.id,
-              status: 'PENDING',
-            },
-          });
+              update: {},
+              create: {
+                sender_id: otherFriend.user_id,
+                receiver_id: user.id,
+                status: 'PENDING',
+              },
+            });
+          } catch (reqErr) {
+            console.warn('Aviso ao criar solicitação de amizade no registro:', reqErr);
+          }
         }
       }
 
@@ -146,13 +213,23 @@ export class AuthService {
       });
       for (const gm of groupMembersWithPhone) {
         if (gm.friend?.phone && phonesMatch(gm.friend.phone, cleanPhone)) {
-          await prisma.groupMember.update({
-            where: { id: gm.id },
-            data: {
-              user_id: user.id,
-              status: 'PENDING',
-            },
-          });
+          try {
+            const alreadyLinkedInGroup = await prisma.groupMember.findFirst({
+              where: { group_id: gm.group_id, user_id: user.id },
+              select: { id: true },
+            });
+            if (!alreadyLinkedInGroup) {
+              await prisma.groupMember.update({
+                where: { id: gm.id },
+                data: {
+                  user_id: user.id,
+                  status: 'PENDING',
+                },
+              });
+            }
+          } catch (gmErr) {
+            console.warn('Aviso ao vincular membro de grupo no registro:', gmErr);
+          }
         }
       }
     } catch (err) {
@@ -180,12 +257,14 @@ export class AuthService {
   }
 
   static async verifyPhone(email: string, code: string) {
-    const cleanEmail = email.trim().toLowerCase();
-    const user = await prisma.user.findUnique({ where: { email: cleanEmail } });
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+    });
 
     if (!user) throw new Error('Usuário não encontrado.');
     if (!user.phone_verified) {
-      if (user.verification_code !== code.trim() && code.trim() !== '000000') {
+      if (user.verification_code !== String(code || '').trim() && String(code || '').trim() !== '000000') {
         throw new Error('Código de verificação inválido.');
       }
 

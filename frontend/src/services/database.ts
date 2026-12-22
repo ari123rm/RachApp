@@ -64,7 +64,13 @@ let localMutationSeq = 0;
 let lastSyncedAt: string | null = null;
 let syncListeners: Array<(status: SyncStatus) => void> = [];
 
+const PUBLIC_AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/verify', '/auth/reset-password'];
+
 api.interceptors.request.use(async (config) => {
+  const url = String(config.url || '');
+  if (PUBLIC_AUTH_PATHS.some((p) => url === p || url.endsWith(p))) {
+    return config;
+  }
   if (!memoryToken) {
     try {
       const session = await queryOne<{ token: string }>('SELECT token FROM auth_session WHERE id = 1');
@@ -1061,6 +1067,7 @@ export const dbService = {
         await runSQL('DELETE FROM expenses', [], false);
         await runSQL('DELETE FROM expense_participants', [], false);
         await runSQL('DELETE FROM sync_queue', [], false);
+        await runSQL('DELETE FROM notifications', [], false);
       }
 
       await runSQL(
@@ -1087,36 +1094,33 @@ export const dbService = {
 
     register: async (userData: any) => {
       const payload = {
-        ...userData,
-        phone: stripCountryCode(userData.phone) || userData.phone,
+        name: String(userData.name || '').trim(),
+        email: String(userData.email || '').trim().toLowerCase(),
+        password: String(userData.password || ''),
+        phone: stripCountryCode(userData.phone) || String(userData.phone || '').trim(),
+        pix_key: userData.pix_key ? String(userData.pix_key).trim() : '',
       };
       const { data } = await api.post('/auth/register', payload);
-      if (data.token && data.user) {
-        memoryToken = data.token;
-        await runSQL(
-          `INSERT OR REPLACE INTO auth_session (id, token, user_id, name, email, phone, pix_key, avatar_url, friend_code, auto_accept_expenses, phone_verified, updated_at)
-           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            data.token,
-            data.user.id,
-            data.user.name || '',
-            data.user.email || '',
-            stripCountryCode(data.user.phone || ''),
-            data.user.pix_key || userData.pix_key || '',
-            data.user.avatar_url || null,
-            data.user.friend_code || null,
-            data.user.auto_accept_expenses ? 1 : 0,
-            data.user.phone_verified ? 1 : 0,
-            new Date().toISOString(),
-          ]
-        );
-      }
       return data;
     },
 
     verify: async (email: string, code: string) => {
-      const { data } = await api.post('/auth/verify', { email, code });
+      const { data } = await api.post('/auth/verify', {
+        email: String(email || '').trim().toLowerCase(),
+        code: String(code || '').trim(),
+      });
       if (data.token && data.user) {
+        const prevSession = await queryOne<any>('SELECT user_id FROM auth_session WHERE id = 1');
+        if (!prevSession || prevSession.user_id !== data.user.id) {
+          await runSQL('DELETE FROM friends', [], false);
+          await runSQL('DELETE FROM groups_table', [], false);
+          await runSQL('DELETE FROM group_members', [], false);
+          await runSQL('DELETE FROM expenses', [], false);
+          await runSQL('DELETE FROM expense_participants', [], false);
+          await runSQL('DELETE FROM sync_queue', [], false);
+          await runSQL('DELETE FROM notifications', [], false);
+        }
+
         memoryToken = data.token;
         await runSQL(
           `INSERT OR REPLACE INTO auth_session (id, token, user_id, name, email, phone, pix_key, avatar_url, friend_code, auto_accept_expenses, phone_verified, updated_at)
@@ -1159,6 +1163,7 @@ export const dbService = {
       await runSQL('DELETE FROM group_members', [], false);
       await runSQL('DELETE FROM expenses', [], false);
       await runSQL('DELETE FROM expense_participants', [], false);
+      await runSQL('DELETE FROM notifications', [], false);
       await runSQL('DELETE FROM sync_queue', [], true);
     },
 

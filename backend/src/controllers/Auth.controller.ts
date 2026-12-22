@@ -5,7 +5,7 @@ import { AuthService } from '../services/Auth.service';
 export class AuthController {
   static async register(req: Request, res: Response) {
     try {
-      const { name, email, password, phone, pix_key } = req.body;
+      const { name, email, password, phone, pix_key } = req.body || {};
       const result = await AuthService.register({
         name,
         email,
@@ -15,13 +15,29 @@ export class AuthController {
       });
       res.status(201).json(result);
     } catch (error: any) {
-      res.status(400).json({ error: error.message });
+      console.error('[AuthController.register] Erro ao cadastrar usuário:', error);
+      const code = error?.code;
+      if (code === 'P1001' || code === 'P1002') {
+        return res.status(503).json({
+          error: 'Não foi possível conectar ao banco de dados no momento. Tente novamente em instantes.',
+        });
+      }
+      if (code === 'P2022' || code === 'P2021') {
+        return res.status(500).json({
+          error: 'Estrutura do banco de dados desatualizada. Reinicie o servidor para sincronizar o schema.',
+        });
+      }
+      const message =
+        typeof error?.message === 'string' && error.message.length < 300
+          ? error.message
+          : 'Não foi possível criar a conta. Verifique os dados informados e tente novamente.';
+      res.status(400).json({ error: message });
     }
   }
 
   static async login(req: Request, res: Response) {
     try {
-      const { email, password } = req.body;
+      const { email, password } = req.body || {};
       const data = await AuthService.login(email, password);
       res.status(200).json(data);
     } catch (error: any) {
@@ -31,14 +47,15 @@ export class AuthController {
 
   static async verify(req: Request, res: Response) {
     try {
-      const { email, code } = req.body;
+      const { email, code } = req.body || {};
       if (!email || !code) {
-        return res.status(400).json({ error: 'Email e código são obrigatórios.' });
+        return res.status(400).json({ error: 'E-mail e código são obrigatórios.' });
       }
       const result = await AuthService.verifyPhone(email, code);
       res.status(200).json(result);
     } catch (error: any) {
-      res.status(400).json({ error: error.message });
+      console.error('[AuthController.verify] Erro ao verificar conta:', error);
+      res.status(400).json({ error: error.message || 'Erro ao verificar o código.' });
     }
   }
 

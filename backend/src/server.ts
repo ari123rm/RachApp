@@ -30,6 +30,12 @@ async function ensureDatabaseSchema() {
       `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "auto_accept_expenses" BOOLEAN NOT NULL DEFAULT false;`
     );
     await prisma.$executeRawUnsafe(
+      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "phone_verified" BOOLEAN NOT NULL DEFAULT false;`
+    );
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "verification_code" TEXT;`
+    );
+    await prisma.$executeRawUnsafe(
       `CREATE UNIQUE INDEX IF NOT EXISTS "User_friend_code_key" ON "User"("friend_code");`
     );
 
@@ -46,6 +52,23 @@ async function ensureDatabaseSchema() {
 
     await prisma.$executeRawUnsafe(
       `ALTER TABLE "ExpenseParticipant" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'ACCEPTED';`
+    );
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "FriendshipRequest" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "sender_id" TEXT NOT NULL,
+        "receiver_id" TEXT NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "FriendshipRequest_sender_id_fkey" FOREIGN KEY ("sender_id") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT "FriendshipRequest_receiver_id_fkey" FOREIGN KEY ("receiver_id") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE
+      );
+    `);
+
+    await prisma.$executeRawUnsafe(
+      `CREATE UNIQUE INDEX IF NOT EXISTS "FriendshipRequest_sender_id_receiver_id_key" ON "FriendshipRequest"("sender_id", "receiver_id");`
     );
 
     await prisma.$executeRawUnsafe(`
@@ -112,7 +135,6 @@ async function ensureDatabaseSchema() {
     console.warn('Aviso ao verificar schema complementar:', err);
   }
 }
-ensureDatabaseSchema();
 
 app.use(helmet());
 app.use(
@@ -134,6 +156,11 @@ app.use('/api/finances', financesRoutes);
 app.use('/api/friends', friendRoutes);
 app.use('/api/notifications', notificationRoutes);
 
-httpServer.listen(PORT, () => {
-  console.log(`Servidor rodando na porta ${PORT} (HTTP + WebSocket)`);
-});
+async function startServer() {
+  await ensureDatabaseSchema();
+  httpServer.listen(PORT, () => {
+    console.log(`Servidor rodando na porta ${PORT} (HTTP + WebSocket)`);
+  });
+}
+
+startServer();

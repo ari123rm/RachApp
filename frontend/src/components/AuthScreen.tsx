@@ -42,25 +42,50 @@ export function AuthScreen({ onLogin }: { onLogin: () => void }) {
     setIsLoading(true);
     try {
       if (step === 'login') {
-        await dbService.auth.login(formData.email, formData.password);
+        await dbService.auth.login(formData.email.trim(), formData.password);
         onLogin();
       } else if (step === 'register') {
+        const cleanName = formData.name.trim();
+        const cleanEmail = formData.email.trim().toLowerCase();
+        if (!cleanName) {
+          setErrorMsg('Informe seu nome.');
+          setIsLoading(false);
+          return;
+        }
         if (!isValidPhoneBR(formData.phone)) {
           setErrorMsg('Informe um número de WhatsApp válido com DDD (ex: (85) 99999-8888).');
           setIsLoading(false);
           return;
         }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+          setErrorMsg('Informe um endereço de e-mail válido.');
+          setIsLoading(false);
+          return;
+        }
+        if (!formData.password || formData.password.length < 4) {
+          setErrorMsg('A senha deve ter pelo menos 4 caracteres.');
+          setIsLoading(false);
+          return;
+        }
         const res = await dbService.auth.register({
-          ...formData,
+          name: cleanName,
+          email: cleanEmail,
           phone: formatPhoneBR(formData.phone),
+          password: formData.password,
+          pix_key: formData.pix_key.trim(),
         });
+        setFormData((prev) => ({
+          ...prev,
+          name: cleanName,
+          email: cleanEmail,
+          code: res.verification_code || prev.code,
+        }));
         if (res.verification_code) {
           setSimulatedCode(res.verification_code);
-          setFormData((prev) => ({ ...prev, code: res.verification_code }));
         }
         setStep('verify');
       } else if (step === 'verify') {
-        await dbService.auth.verify(formData.email, formData.code);
+        await dbService.auth.verify(formData.email.trim().toLowerCase(), formData.code.trim());
         onLogin();
       } else if (step === 'reset') {
         if (!formData.email.trim()) {
@@ -90,10 +115,16 @@ export function AuthScreen({ onLogin }: { onLogin: () => void }) {
         }, 1200);
       }
     } catch (error: any) {
-      const msg =
-        error.response?.data?.error ||
-        error.message ||
-        'Erro na operação. Verifique se o servidor está rodando.';
+      const isNetworkFailure =
+        !error?.response &&
+        (error?.message === 'Network Error' ||
+          error?.code === 'ECONNABORTED' ||
+          error?.code === 'ERR_NETWORK');
+      const msg = isNetworkFailure
+        ? 'NETWORK_ERROR'
+        : error?.response?.data?.error ||
+          error?.message ||
+          'Erro na operação. Verifique se o servidor está rodando.';
       if (msg === 'VERIFICATION_REQUIRED') {
         setStep('verify');
       } else {
@@ -220,12 +251,12 @@ export function AuthScreen({ onLogin }: { onLogin: () => void }) {
               <div className="flex items-center gap-2.5">
                 <AlertCircle size={18} strokeWidth={2} className="shrink-0" />
                 <span>
-                  {errorMsg === 'Network Error'
+                  {errorMsg === 'NETWORK_ERROR'
                     ? `Não foi possível conectar ao servidor (${getApiBaseUrl()}).`
                     : errorMsg}
                 </span>
               </div>
-              {errorMsg === 'Network Error' && (
+              {errorMsg === 'NETWORK_ERROR' && (
                 <button
                   type="button"
                   onClick={() => setShowServerConfig(true)}
@@ -301,7 +332,7 @@ export function AuthScreen({ onLogin }: { onLogin: () => void }) {
                 <div className="h-12 bg-[var(--bg-subtle)] rounded-xl px-4 flex items-center border border-[var(--border-color)] focus-within:border-[var(--primary)] focus-within:bg-[var(--bg-surface)] transition-all">
                   <Mail size={18} strokeWidth={2} className="text-[var(--text-secondary)] mr-3 shrink-0" />
                   <input
-                    type="text"
+                    type={step === 'register' ? 'email' : 'text'}
                     placeholder={step === 'login' ? 'E-mail ou WhatsApp' : 'E-mail'}
                     required
                     value={formData.email}
@@ -343,7 +374,7 @@ export function AuthScreen({ onLogin }: { onLogin: () => void }) {
                     <QrCode size={18} strokeWidth={2} className="text-[var(--text-secondary)] mr-3 shrink-0" />
                     <input
                       type="text"
-                      placeholder="Sua Chave Pix (CPF, E-mail, Celular ou Aleatória)"
+                      placeholder="Sua Chave PIX (CPF, E-mail, Celular ou Aleatória)"
                       value={formData.pix_key}
                       onChange={(e) => setFormData({ ...formData, pix_key: e.target.value })}
                       className="bg-transparent w-full outline-none text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] text-sm"
@@ -402,6 +433,7 @@ export function AuthScreen({ onLogin }: { onLogin: () => void }) {
               type="button"
               onClick={() => {
                 setErrorMsg('');
+                setSuccessMsg('');
                 setStep(step === 'login' ? 'register' : 'login');
               }}
               className="text-[var(--primary)] font-semibold ml-2 hover:underline"
@@ -413,7 +445,12 @@ export function AuthScreen({ onLogin }: { onLogin: () => void }) {
           <p className="text-center text-[var(--text-secondary)] mt-6">
             <button
               type="button"
-              onClick={() => setStep('login')}
+              onClick={() => {
+                setErrorMsg('');
+                setSuccessMsg('');
+                setSimulatedCode('');
+                setStep('login');
+              }}
               className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-sm underline"
             >
               Voltar para Login

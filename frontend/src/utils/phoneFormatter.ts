@@ -9,12 +9,20 @@ export function stripCountryCode(raw?: string | null): string {
   if (!raw) return '';
   let digits = raw.replace(/\D/g, '');
 
+  if ((digits.length === 14 || digits.length === 15) && digits.startsWith('0055')) {
+    digits = digits.slice(4);
+  }
+  if ((digits.length === 13 || digits.length === 14) && digits.startsWith('550')) {
+    digits = digits.slice(3);
+  }
+  // Se o usuário digitou +55 ou 55 na frente do DDD + número (12 ou 13 dígitos)
+  if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
+    digits = digits.slice(2);
+  }
   // Se começou com 0 (ex: 085...), remove o zero inicial do DDD
-  if (digits.length > 11 && digits.startsWith('0')) {
+  while (digits.length > 10 && digits.startsWith('0')) {
     digits = digits.slice(1);
   }
-
-  // Se o usuário digitou +55 ou 55 na frente do DDD + número (12 ou 13 dígitos)
   if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
     digits = digits.slice(2);
   }
