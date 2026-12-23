@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   KeyRound,
   Server,
+  WifiOff,
 } from 'lucide-react';
 import { formatPhoneBR, isValidPhoneBR } from '../utils/phoneFormatter';
 import appIcon from '../assets/icon.png';
@@ -34,6 +35,39 @@ export function AuthScreen({ onLogin }: { onLogin: () => void }) {
     pix_key: '',
     code: '',
   });
+
+  const handleEnterOfflineMode = async () => {
+    if (isLoading) return;
+    setErrorMsg('');
+    setIsLoading(true);
+    try {
+      const cleanName = formData.name.trim();
+      const cleanEmail = formData.email.trim().toLowerCase();
+      const cleanPhone = formData.phone.trim();
+      const hasValidRegisterData =
+        step === 'register' &&
+        Boolean(cleanName) &&
+        isValidPhoneBR(cleanPhone) &&
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) &&
+        formData.password.length >= 4;
+      const hasValidLoginData =
+        step === 'login' && Boolean(cleanEmail) && formData.password.length >= 4;
+
+      await dbService.auth.enterOfflineMode({
+        mode: hasValidRegisterData ? 'register' : hasValidLoginData ? 'login' : 'guest',
+        name: cleanName || 'Você',
+        email: cleanEmail,
+        phone: cleanPhone ? formatPhoneBR(cleanPhone) : '',
+        password: formData.password,
+        pix_key: formData.pix_key.trim(),
+      });
+      onLogin();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Não foi possível entrar no modo offline.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -247,7 +281,7 @@ export function AuthScreen({ onLogin }: { onLogin: () => void }) {
 
         <div className="ds-card p-6 sm:p-8">
           {errorMsg && (
-            <div className="mb-4 bg-[var(--rose-bg)] border border-[var(--rose-border)] text-[#F43F5E] rounded-xl p-3.5 text-sm space-y-2">
+            <div className="mb-4 bg-[var(--rose-bg)] border border-[var(--rose-border)] text-[#F43F5E] rounded-xl p-3.5 text-sm space-y-2.5">
               <div className="flex items-center gap-2.5">
                 <AlertCircle size={18} strokeWidth={2} className="shrink-0" />
                 <span>
@@ -257,21 +291,32 @@ export function AuthScreen({ onLogin }: { onLogin: () => void }) {
                 </span>
               </div>
               {errorMsg === 'NETWORK_ERROR' && (
-                <button
-                  type="button"
-                  onClick={() => setShowServerConfig(true)}
-                  className="text-xs text-[var(--primary)] underline font-semibold block"
-                >
-                  Configurar endereço do servidor
-                </button>
+                <div className="space-y-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={isLoading}
+                    onClick={handleEnterOfflineMode}
+                    className="w-full h-10 rounded-xl bg-[var(--primary)] text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.99] transition-transform disabled:opacity-60"
+                  >
+                    <WifiOff size={14} strokeWidth={2.2} />
+                    <span>Continuar offline (sincronizar depois)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowServerConfig(true)}
+                    className="text-xs text-[var(--primary)] underline font-semibold block"
+                  >
+                    Configurar endereço do servidor
+                  </button>
+                </div>
               )}
             </div>
           )}
 
           {showServerConfig && (
             <div className="mb-4 bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-xl p-3.5 space-y-2.5">
-              <label className="text-xs text-[var(--text-secondary)] font-semibold uppercase flex items-center gap-1.5">
-                <Server size={13} strokeWidth={2} className="text-[var(--primary)]" /> URL da API do Servidor
+              <label className="text-xs text-[var(--text-secondary)] font-semibold flex items-center gap-1.5">
+                <Server size={13} strokeWidth={2} className="text-[var(--primary)]" /> Endereço da API do servidor
               </label>
               <div className="flex gap-2">
                 <input
@@ -423,6 +468,18 @@ export function AuthScreen({ onLogin }: { onLogin: () => void }) {
                 'Verificar e Entrar'
               )}
             </button>
+
+            {step !== 'verify' && (
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={handleEnterOfflineMode}
+                className="w-full h-11 rounded-xl border border-dashed border-[var(--border-color)] bg-[var(--bg-subtle)]/70 hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors active:scale-[0.99] disabled:opacity-60"
+              >
+                <WifiOff size={14} strokeWidth={2} />
+                <span>Usar offline por enquanto</span>
+              </button>
+            )}
           </form>
         </div>
 

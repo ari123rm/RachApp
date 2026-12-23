@@ -18,9 +18,12 @@ import {
   Info,
   AlertCircle,
   LoaderCircle,
+  Server,
+  WifiOff,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
-import { dbService } from '../services/database';
+import { dbService, getApiBaseUrl, setCustomApiUrl } from '../services/database';
+import { formatPhoneBR, isValidPhoneBR } from '../utils/phoneFormatter';
 import { useModalBackHandler } from '../utils/modalBackHandler';
 import { SCALAR_THEMES, useTheme } from '../utils/theme';
 import { ThemeSelectorModal } from './ThemeSelectorModal';
@@ -102,6 +105,17 @@ export function SettingsModal({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [isOfflineAccount, setIsOfflineAccount] = useState(false);
+  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [serverUrlInput, setServerUrlInput] = useState(getApiBaseUrl());
+  const [showConnectForm, setShowConnectForm] = useState(false);
+  const [connectMode, setConnectMode] = useState<'register' | 'login'>('register');
+  const [connectName, setConnectName] = useState('');
+  const [connectPhone, setConnectPhone] = useState('');
+  const [connectEmail, setConnectEmail] = useState('');
+  const [connectPassword, setConnectPassword] = useState('');
+  const [connectPix, setConnectPix] = useState('');
+  const [isConnectingAccount, setIsConnectingAccount] = useState(false);
   const [autoAcceptExpenses, setAutoAcceptExpenses] = useState(false);
   const [isSavingAutoAccept, setIsSavingAutoAccept] = useState(false);
   const [autoAcceptFeedback, setAutoAcceptFeedback] = useState<{
@@ -121,12 +135,37 @@ export function SettingsModal({
     if (isOpen) {
       setAutoAcceptFeedback(null);
       setSyncFeedback(null);
+      setServerUrlInput(getApiBaseUrl());
       getCurrentAppVersion()
         .then((v) => setCurrentVersion(v))
         .catch(() => {});
+      dbService.auth
+        .isOfflineSession()
+        .then((offline) => {
+          setIsOfflineAccount(offline);
+          if (offline) {
+            const pending = dbService.auth.getPendingOfflineAuth();
+            if (pending) {
+              setConnectName(pending.name || '');
+              setConnectPhone(pending.phone ? formatPhoneBR(pending.phone) : '');
+              setConnectEmail(pending.email || '');
+              setConnectPix(pending.pix_key || '');
+              if (pending.mode === 'login') setConnectMode('login');
+            }
+          }
+        })
+        .catch(() => {});
       dbService.settings
         .get()
-        .then((u) => setAutoAcceptExpenses(Boolean(u.auto_accept_expenses)))
+        .then((u) => {
+          setAutoAcceptExpenses(Boolean(u.auto_accept_expenses));
+          if (!connectName && u.name && u.name !== 'Você' && u.name !== 'Usuário') {
+            setConnectName(u.name);
+          }
+          if (!connectPhone && u.phone) setConnectPhone(formatPhoneBR(u.phone));
+          if (!connectEmail && u.email) setConnectEmail(u.email);
+          if (!connectPix && u.pix_key) setConnectPix(u.pix_key);
+        })
         .catch(() => {});
     }
   }, [isOpen]);
@@ -172,14 +211,39 @@ export function SettingsModal({
     setIsManualSyncing(true);
     setSyncFeedback(null);
     try {
-      await dbService.sync.now();
-      setSyncFeedback({
-        type: 'success',
-        text: 'Seus dados estão sincronizados com a nuvem.',
-      });
-      setTimeout(() => {
-        setSyncFeedback((prev) => (prev?.type === 'success' ? null : prev));
-      }, 2800);
+      const ok = await dbService.sync.now();
+      const stillOffline = await dbService.auth.isOfflineSession();
+      setIsOfflineAccount(stillOffline);
+      if (ok) {
+        onSettingsChanged?.();
+        setShowConnectForm(false);
+        setSyncFeedback({
+          type: 'success',
+          text: 'Seus dados estão sincronizados com a nuvem.',
+        });
+        setTimeout(() => {
+          setSyncFeedback((prev) => (prev?.type === 'success' ? null : prev));
+        }, 2800);
+      } else if (stillOffline) {
+        const pending = dbService.auth.getPendingOfflineAuth();
+        if (!pending || pending.mode === 'guest') {
+          setShowConnectForm(true);
+          setSyncFeedback({
+            type: 'error',
+            text: 'Informe os dados da sua conta abaixo para enviar seus registros ao servidor.',
+          });
+        } else {
+          setSyncFeedback({
+            type: 'error',
+            text: `Servidor indisponível (${getApiBaseUrl()}). Seus dados locais continuam salvos.`,
+          });
+        }
+      } else {
+        setSyncFeedback({
+          type: 'error',
+          text: 'Não foi possível sincronizar agora. Verifique a conexão com o servidor.',
+        });
+      }
     } catch {
       setSyncFeedback({
         type: 'error',
@@ -187,6 +251,67 @@ export function SettingsModal({
       });
     } finally {
       setTimeout(() => setIsManualSyncing(false), 450);
+    }
+  };
+
+  const handleConnectOfflineAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isConnectingAccount) return;
+    setSyncFeedback(null);
+
+    const cleanEmail = connectEmail.trim().toLowerCase();
+    const cleanName = connectName.trim();
+    if (connectMode === 'register') {
+      if (!cleanName) {
+        setSyncFeedback({ type: 'error', text: 'Informe seu nome.' });
+        return;
+      }
+      if (!isValidPhoneBR(connectPhone)) {
+        setSyncFeedback({ type: 'error', text: 'Informe um WhatsApp válido com DDD.' });
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        setSyncFeedback({ type: 'error', text: 'Informe um e-mail válido.' });
+        return;
+      }
+    } else if (!cleanEmail) {
+      setSyncFeedback({ type: 'error', text: 'Informe seu e-mail ou WhatsApp.' });
+      return;
+    }
+
+    if (!connectPassword || connectPassword.length < 4) {
+      setSyncFeedback({ type: 'error', text: 'A senha deve ter pelo menos 4 caracteres.' });
+      return;
+    }
+
+    setIsConnectingAccount(true);
+    try {
+      const res = await dbService.auth.connectOfflineAccount({
+        mode: connectMode,
+        name: cleanName,
+        email: cleanEmail,
+        phone: formatPhoneBR(connectPhone),
+        password: connectPassword,
+        pix_key: connectPix.trim(),
+      });
+      setIsOfflineAccount(false);
+      setShowConnectForm(false);
+      onSettingsChanged?.();
+      setSyncFeedback({
+        type: 'success',
+        text: res.synced
+          ? 'Conta conectada e todos os registros locais foram sincronizados!'
+          : 'Conta conectada! A sincronização continuará em segundo plano.',
+      });
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.error ||
+        (!err?.response
+          ? `Servidor indisponível (${getApiBaseUrl()}). Seus dados continuam salvos localmente.`
+          : err?.message || 'Não foi possível conectar sua conta.');
+      setSyncFeedback({ type: 'error', text: msg });
+    } finally {
+      setIsConnectingAccount(false);
     }
   };
 
@@ -539,7 +664,11 @@ export function SettingsModal({
             <section className="ds-card p-4 sm:p-5 space-y-3.5">
               <div className="flex items-start gap-3.5">
                 <div className="w-10 h-10 rounded-xl bg-[var(--primary-light)] text-[var(--primary)] flex items-center justify-center shrink-0 mt-0.5">
-                  <CloudCheck size={19} strokeWidth={2} />
+                  {isOfflineAccount ? (
+                    <WifiOff size={19} strokeWidth={2} />
+                  ) : (
+                    <CloudCheck size={19} strokeWidth={2} />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -550,13 +679,19 @@ export function SettingsModal({
                       className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold border whitespace-nowrap ${
                         isSyncBusy
                           ? 'bg-[var(--primary-light)] text-[var(--primary)] border-[var(--primary)]/20'
-                          : syncStatus.state === 'synced'
+                          : !isOfflineAccount && syncStatus.state === 'synced'
                           ? 'bg-[var(--emerald-bg)] text-[var(--emerald-text)] border-[var(--emerald-border)]'
                           : 'bg-[var(--amber-bg)] text-[var(--amber-text)] border-[var(--amber-border)]'
                       }`}
                     >
                       {isSyncBusy
                         ? 'Sincronizando'
+                        : isOfflineAccount
+                        ? syncStatus.pendingCount > 0
+                          ? `Offline · ${syncStatus.pendingCount} ${
+                              syncStatus.pendingCount === 1 ? 'pendente' : 'pendentes'
+                            }`
+                          : 'Modo offline'
                         : syncStatus.state === 'synced'
                         ? 'Atualizado'
                         : `${syncStatus.pendingCount} ${
@@ -565,7 +700,9 @@ export function SettingsModal({
                     </span>
                   </div>
                   <p className="text-xs text-[var(--text-secondary)] leading-relaxed mt-1">
-                    {formatLastSynced(syncStatus.lastSyncedAt)}
+                    {isOfflineAccount
+                      ? 'Seus amigos, grupos e rachas estão salvos neste aparelho e serão enviados assim que o servidor voltar.'
+                      : formatLastSynced(syncStatus.lastSyncedAt)}
                   </p>
                 </div>
               </div>
@@ -588,19 +725,162 @@ export function SettingsModal({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={handleManualSync}
-                disabled={isSyncBusy}
-                className="w-full h-11 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-muted)]/60 border border-[var(--border-color)] text-[var(--text-primary)] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] disabled:opacity-60"
-              >
-                <RefreshCw
-                  size={15}
-                  strokeWidth={2}
-                  className={isSyncBusy ? 'animate-spin text-[var(--primary)]' : 'text-[var(--primary)]'}
-                />
-                <span>{isSyncBusy ? 'Sincronizando dados...' : 'Sincronizar agora'}</span>
-              </button>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={handleManualSync}
+                  disabled={isSyncBusy}
+                  className="w-full h-11 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-muted)]/60 border border-[var(--border-color)] text-[var(--text-primary)] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] disabled:opacity-60"
+                >
+                  <RefreshCw
+                    size={15}
+                    strokeWidth={2}
+                    className={isSyncBusy ? 'animate-spin text-[var(--primary)]' : 'text-[var(--primary)]'}
+                  />
+                  <span>{isSyncBusy ? 'Sincronizando dados...' : 'Sincronizar agora'}</span>
+                </button>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  {isOfflineAccount && (
+                    <button
+                      type="button"
+                      onClick={() => setShowConnectForm((v) => !v)}
+                      className="text-xs font-semibold text-[var(--primary)] hover:underline"
+                    >
+                      {showConnectForm ? 'Ocultar dados da conta' : 'Conectar conta e sincronizar'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowServerConfig((v) => !v)}
+                    className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 ml-auto"
+                  >
+                    <Server size={12} strokeWidth={2} />
+                    <span>{showServerConfig ? 'Fechar servidor' : 'Endereço do servidor'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {showServerConfig && (
+                <div className="rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] p-3 space-y-2 animate-fade-in">
+                  <label className="text-xs font-semibold text-[var(--text-secondary)] block">
+                    URL da API do servidor
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={serverUrlInput}
+                      onChange={(e) => setServerUrlInput(e.target.value)}
+                      placeholder="http://SEU_IP_VPS:5000/api"
+                      className="flex-1 bg-[var(--bg-surface)] text-[var(--text-primary)] text-xs rounded-lg px-3 py-2 outline-none border border-[var(--border-color)] focus:border-[var(--primary)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = setCustomApiUrl(serverUrlInput);
+                        setServerUrlInput(updated);
+                        setShowServerConfig(false);
+                        setSyncFeedback({
+                          type: 'success',
+                          text: `Servidor salvo: ${updated}`,
+                        });
+                      }}
+                      className="bg-[var(--primary)] text-white text-xs font-semibold px-3 py-2 rounded-lg shrink-0"
+                    >
+                      Salvar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {isOfflineAccount && showConnectForm && (
+                <form
+                  onSubmit={handleConnectOfflineAccount}
+                  className="rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] p-3.5 space-y-2.5 animate-fade-in"
+                >
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)]">
+                    <button
+                      type="button"
+                      onClick={() => setConnectMode('register')}
+                      className={`h-8 rounded-lg text-xs font-semibold transition-colors ${
+                        connectMode === 'register'
+                          ? 'bg-[var(--primary)] text-white'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Criar conta
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConnectMode('login')}
+                      className={`h-8 rounded-lg text-xs font-semibold transition-colors ${
+                        connectMode === 'login'
+                          ? 'bg-[var(--primary)] text-white'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Já tenho conta
+                    </button>
+                  </div>
+
+                  {connectMode === 'register' && (
+                    <>
+                      <input
+                        type="text"
+                        placeholder="Seu nome"
+                        value={connectName}
+                        onChange={(e) => setConnectName(e.target.value)}
+                        className="w-full h-10 bg-[var(--bg-surface)] text-[var(--text-primary)] text-xs rounded-lg px-3 outline-none border border-[var(--border-color)] focus:border-[var(--primary)]"
+                      />
+                      <input
+                        type="tel"
+                        placeholder="WhatsApp ex: (85) 99999-8888"
+                        value={connectPhone}
+                        onChange={(e) => setConnectPhone(formatPhoneBR(e.target.value))}
+                        className="w-full h-10 bg-[var(--bg-surface)] text-[var(--text-primary)] text-xs rounded-lg px-3 outline-none border border-[var(--border-color)] focus:border-[var(--primary)]"
+                      />
+                    </>
+                  )}
+
+                  <input
+                    type={connectMode === 'register' ? 'email' : 'text'}
+                    placeholder={connectMode === 'register' ? 'E-mail' : 'E-mail ou WhatsApp'}
+                    value={connectEmail}
+                    onChange={(e) => setConnectEmail(e.target.value)}
+                    className="w-full h-10 bg-[var(--bg-surface)] text-[var(--text-primary)] text-xs rounded-lg px-3 outline-none border border-[var(--border-color)] focus:border-[var(--primary)]"
+                  />
+
+                  <input
+                    type="password"
+                    placeholder="Senha"
+                    value={connectPassword}
+                    onChange={(e) => setConnectPassword(e.target.value)}
+                    className="w-full h-10 bg-[var(--bg-surface)] text-[var(--text-primary)] text-xs rounded-lg px-3 outline-none border border-[var(--border-color)] focus:border-[var(--primary)]"
+                  />
+
+                  {connectMode === 'register' && (
+                    <input
+                      type="text"
+                      placeholder="Chave PIX (opcional)"
+                      value={connectPix}
+                      onChange={(e) => setConnectPix(e.target.value)}
+                      className="w-full h-10 bg-[var(--bg-surface)] text-[var(--text-primary)] text-xs rounded-lg px-3 outline-none border border-[var(--border-color)] focus:border-[var(--primary)]"
+                    />
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isConnectingAccount}
+                    className="w-full h-10 rounded-xl bg-[var(--primary)] text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  >
+                    {isConnectingAccount ? (
+                      <LoaderCircle size={15} className="animate-spin" />
+                    ) : (
+                      <span>Conectar e sincronizar dados locais</span>
+                    )}
+                  </button>
+                </form>
+              )}
             </section>
 
             {/* Card 3B: Versão e Atualizações */}

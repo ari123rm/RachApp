@@ -38,14 +38,90 @@ function normalizeApiUrl(raw: string): string {
   return cleaned.endsWith('/api') ? cleaned : `${cleaned}/api`;
 }
 
-let currentApiBaseUrl = normalizeApiUrl(import.meta.env.VITE_API_URL || '');
+const CUSTOM_API_URL_KEY = 'rachapp_custom_api_url';
+const PENDING_OFFLINE_AUTH_KEY = 'rachapp_pending_offline_auth';
+export const OFFLINE_TOKEN = '__OFFLINE_PENDING_AUTH__';
+export const OFFLINE_USER_ID = 'local-offline-user';
+
+export interface PendingOfflineAuth {
+  mode: 'register' | 'login' | 'guest';
+  name?: string;
+  email?: string;
+  phone?: string;
+  password?: string;
+  pix_key?: string;
+  createdAt: string;
+}
+
+export function isOfflineToken(token?: string | null): boolean {
+  return Boolean(token && token.startsWith('__OFFLINE_'));
+}
+
+export function getPendingOfflineAuth(): PendingOfflineAuth | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(PENDING_OFFLINE_AUTH_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as PendingOfflineAuth;
+  } catch {
+    return null;
+  }
+}
+
+function setPendingOfflineAuth(data: PendingOfflineAuth | null) {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (!data) {
+      window.localStorage.removeItem(PENDING_OFFLINE_AUTH_KEY);
+    } else {
+      window.localStorage.setItem(PENDING_OFFLINE_AUTH_KEY, JSON.stringify(data));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadInitialApiBaseUrl(): string {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const saved = window.localStorage.getItem(CUSTOM_API_URL_KEY);
+      if (saved && saved.trim()) {
+        return normalizeApiUrl(saved);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return normalizeApiUrl(import.meta.env.VITE_API_URL || '');
+}
+
+let currentApiBaseUrl = loadInitialApiBaseUrl();
 
 export function getApiBaseUrl(): string {
   return currentApiBaseUrl;
 }
 
 export function setCustomApiUrl(newUrl: string): string {
-  currentApiBaseUrl = normalizeApiUrl(newUrl);
+  const trimmed = (newUrl || '').trim();
+  if (!trimmed) {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(CUSTOM_API_URL_KEY);
+      }
+    } catch {
+      // ignore
+    }
+    currentApiBaseUrl = normalizeApiUrl(import.meta.env.VITE_API_URL || '');
+  } else {
+    currentApiBaseUrl = normalizeApiUrl(trimmed);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(CUSTOM_API_URL_KEY, currentApiBaseUrl);
+      }
+    } catch {
+      // ignore
+    }
+  }
   api.defaults.baseURL = currentApiBaseUrl;
   return currentApiBaseUrl;
 }
@@ -81,7 +157,7 @@ api.interceptors.request.use(async (config) => {
       // ignore if not ready
     }
   }
-  if (memoryToken && config.headers) {
+  if (memoryToken && !isOfflineToken(memoryToken) && config.headers) {
     config.headers.Authorization = `Bearer ${memoryToken}`;
   }
   return config;
@@ -869,6 +945,117 @@ async function pushPendingQueue(): Promise<boolean> {
   return activePushQueuePromise;
 }
 
+async function migrateOfflineUserIdToRealUser(oldUserId: string | null | undefined, newUserId: string) {
+  if (!newUserId) return;
+  const legacyIds = Array.from(
+    new Set([oldUserId, OFFLINE_USER_ID, 'me'].filter((v): v is string => Boolean(v && v !== newUserId)))
+  );
+  for (const legacyId of legacyIds) {
+    await runSQL('UPDATE friends SET user_id = ? WHERE user_id = ?', [newUserId, legacyId], false);
+    await runSQL('UPDATE groups_table SET created_by = ? WHERE created_by = ?', [newUserId, legacyId], false);
+    await runSQL('UPDATE group_members SET user_id = ? WHERE user_id = ?', [newUserId, legacyId], false);
+    await runSQL('UPDATE expenses SET user_id = ? WHERE user_id = ?', [newUserId, legacyId], false);
+    await runSQL(
+      'UPDATE expenses SET created_by_user_id = ? WHERE created_by_user_id = ?',
+      [newUserId, legacyId],
+      false
+    );
+  }
+}
+
+async function tryPromoteOfflineSessionToBackend(session: {
+  token: string;
+  user_id: string;
+}): Promise<{ token: string; user: any } | null> {
+  const pending = getPendingOfflineAuth();
+  if (!pending || pending.mode === 'guest') {
+    return null;
+  }
+
+  let authResult: { token: string; user: any } | null = null;
+
+  if (pending.mode === 'register' && pending.email && pending.password && pending.name && pending.phone) {
+    try {
+      const { data: regData } = await api.post('/auth/register', {
+        name: pending.name,
+        email: pending.email,
+        password: pending.password,
+        phone: stripCountryCode(pending.phone) || pending.phone,
+        pix_key: pending.pix_key || '',
+      });
+      if (regData?.verification_code) {
+        try {
+          const { data: verifyData } = await api.post('/auth/verify', {
+            email: pending.email,
+            code: regData.verification_code,
+          });
+          if (verifyData?.token && verifyData?.user) {
+            authResult = { token: verifyData.token, user: verifyData.user };
+          }
+        } catch {
+          // Se falhar o verify imediato, segue com o token retornado no register
+        }
+      }
+      if (!authResult && regData?.token && regData?.user) {
+        authResult = { token: regData.token, user: regData.user };
+      }
+    } catch (regErr: any) {
+      // Se o servidor respondeu 400 (ex: conta já existia), tenta fazer login com as mesmas credenciais
+      if (regErr?.response?.status === 400) {
+        const { data: loginData } = await api.post('/auth/login', {
+          email: pending.email,
+          password: pending.password,
+        });
+        if (loginData?.token && loginData?.user) {
+          authResult = { token: loginData.token, user: loginData.user };
+        }
+      } else {
+        throw regErr;
+      }
+    }
+  } else if (pending.mode === 'login' && pending.email && pending.password) {
+    const { data: loginData } = await api.post('/auth/login', {
+      email: pending.email,
+      password: pending.password,
+    });
+    if (loginData?.token && loginData?.user) {
+      authResult = { token: loginData.token, user: loginData.user };
+    }
+  }
+
+  if (!authResult) return null;
+
+  const { token, user } = authResult;
+  await migrateOfflineUserIdToRealUser(session.user_id, user.id);
+
+  memoryToken = token;
+  await runSQL(
+    `INSERT OR REPLACE INTO auth_session (id, token, user_id, name, email, phone, pix_key, avatar_url, friend_code, auto_accept_expenses, phone_verified, updated_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      token,
+      user.id,
+      user.name || pending.name || '',
+      user.email || pending.email || '',
+      stripCountryCode(user.phone || pending.phone || ''),
+      user.pix_key || pending.pix_key || '',
+      user.avatar_url || null,
+      user.friend_code || null,
+      user.auto_accept_expenses ? 1 : 0,
+      user.phone_verified ? 1 : 0,
+      new Date().toISOString(),
+    ],
+    true
+  );
+
+  setPendingOfflineAuth(null);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('rachapp:offline-promoted'));
+  }
+
+  return authResult;
+}
+
 export async function syncWithBackend(pullAfterPush = true): Promise<boolean> {
   if (isSyncing && activeSyncPromise) {
     pendingResync = true;
@@ -889,6 +1076,17 @@ export async function syncWithBackend(pullAfterPush = true): Promise<boolean> {
     await notifySyncListeners('syncing');
 
     try {
+      if (isOfflineToken(session.token)) {
+        const promoted = await tryPromoteOfflineSessionToBackend(session);
+        if (!promoted) {
+          isSyncing = false;
+          activeSyncPromise = null;
+          pendingResync = false;
+          await notifySyncListeners('offline');
+          return false;
+        }
+      }
+
       let shouldPull = pendingPullAfterPush;
 
       do {
@@ -986,12 +1184,17 @@ export const dbService = {
     now: () => syncWithBackend(true),
     subscribe: (listener: (status: SyncStatus) => void) => {
       syncListeners.push(listener);
-      queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM sync_queue')
-        .then((row) => {
+      Promise.all([
+        queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM sync_queue'),
+        queryOne<{ token: string }>('SELECT token FROM auth_session WHERE id = 1'),
+      ])
+        .then(([row, sessionRow]) => {
           if (!syncListeners.includes(listener)) return;
           const pendingCount = Number(row?.cnt || 0);
           const state: SyncStatus['state'] = isSyncing
             ? 'syncing'
+            : isOfflineToken(sessionRow?.token)
+            ? 'offline'
             : pendingCount > 0
             ? 'pending'
             : 'synced';
@@ -1034,6 +1237,99 @@ export const dbService = {
       return { isAuthenticated: false, user: null };
     },
 
+    isOfflineSession: async (): Promise<boolean> => {
+      await getSQLiteDB();
+      const row = await queryOne<{ token?: string | null }>('SELECT token FROM auth_session WHERE id = 1');
+      return isOfflineToken(row?.token);
+    },
+
+    getPendingOfflineAuth: (): PendingOfflineAuth | null => getPendingOfflineAuth(),
+
+    enterOfflineMode: async (params: {
+      mode: 'register' | 'login' | 'guest';
+      name?: string;
+      email?: string;
+      phone?: string;
+      password?: string;
+      pix_key?: string;
+    }) => {
+      await getSQLiteDB();
+      const cleanName = String(params.name || '').trim() || 'Você';
+      const cleanEmail = String(params.email || '').trim().toLowerCase();
+      const cleanPhone = stripCountryCode(params.phone || '') || String(params.phone || '').trim();
+      const cleanPix = String(params.pix_key || '').trim();
+
+      setPendingOfflineAuth({
+        mode: params.mode,
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        password: params.password || '',
+        pix_key: cleanPix,
+        createdAt: new Date().toISOString(),
+      });
+
+      memoryToken = OFFLINE_TOKEN;
+      await runSQL(
+        `INSERT OR REPLACE INTO auth_session (id, token, user_id, name, email, phone, pix_key, avatar_url, friend_code, auto_accept_expenses, phone_verified, updated_at)
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          OFFLINE_TOKEN,
+          OFFLINE_USER_ID,
+          cleanName,
+          cleanEmail,
+          cleanPhone,
+          cleanPix,
+          null,
+          null,
+          0,
+          0,
+          new Date().toISOString(),
+        ],
+        false
+      );
+      await flushSQLite(true);
+      await notifySyncListeners('offline');
+    },
+
+    connectOfflineAccount: async (params: {
+      mode: 'register' | 'login';
+      name?: string;
+      email: string;
+      phone?: string;
+      password: string;
+      pix_key?: string;
+    }) => {
+      await getSQLiteDB();
+      const session = await queryOne<{ token: string; user_id: string }>(
+        'SELECT token, user_id FROM auth_session WHERE id = 1'
+      );
+      const cleanName = String(params.name || '').trim();
+      const cleanEmail = String(params.email || '').trim().toLowerCase();
+      const cleanPhone = stripCountryCode(params.phone || '') || String(params.phone || '').trim();
+      const cleanPix = String(params.pix_key || '').trim();
+
+      setPendingOfflineAuth({
+        mode: params.mode,
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        password: params.password,
+        pix_key: cleanPix,
+        createdAt: new Date().toISOString(),
+      });
+
+      const promoted = await tryPromoteOfflineSessionToBackend(
+        session || { token: OFFLINE_TOKEN, user_id: OFFLINE_USER_ID }
+      );
+      if (!promoted) {
+        throw new Error('Não foi possível autenticar sua conta no servidor.');
+      }
+
+      const synced = await syncWithBackend(true);
+      return { promoted, synced };
+    },
+
     getSessionUser: async (): Promise<UserProfile | null> => {
       await getSQLiteDB();
       const row = await queryOne<any>('SELECT * FROM auth_session WHERE id = 1');
@@ -1059,8 +1355,13 @@ export const dbService = {
       const { data } = await api.post('/auth/login', { email, password: password_plain });
       memoryToken = data.token;
 
-      const prevSession = await queryOne<any>('SELECT user_id FROM auth_session WHERE id = 1');
-      if (prevSession && prevSession.user_id && prevSession.user_id !== data.user.id) {
+      const prevSession = await queryOne<any>('SELECT token, user_id FROM auth_session WHERE id = 1');
+      const wasOffline = Boolean(
+        prevSession && (isOfflineToken(prevSession.token) || prevSession.user_id === OFFLINE_USER_ID)
+      );
+      if (wasOffline) {
+        await migrateOfflineUserIdToRealUser(prevSession.user_id, data.user.id);
+      } else if (prevSession && prevSession.user_id && prevSession.user_id !== data.user.id) {
         await runSQL('DELETE FROM friends', [], false);
         await runSQL('DELETE FROM groups_table', [], false);
         await runSQL('DELETE FROM group_members', [], false);
@@ -1069,6 +1370,8 @@ export const dbService = {
         await runSQL('DELETE FROM sync_queue', [], false);
         await runSQL('DELETE FROM notifications', [], false);
       }
+
+      setPendingOfflineAuth(null);
 
       await runSQL(
         `INSERT OR REPLACE INTO auth_session (id, token, user_id, name, email, phone, pix_key, avatar_url, friend_code, auto_accept_expenses, phone_verified, updated_at)
@@ -1110,8 +1413,13 @@ export const dbService = {
         code: String(code || '').trim(),
       });
       if (data.token && data.user) {
-        const prevSession = await queryOne<any>('SELECT user_id FROM auth_session WHERE id = 1');
-        if (!prevSession || prevSession.user_id !== data.user.id) {
+        const prevSession = await queryOne<any>('SELECT token, user_id FROM auth_session WHERE id = 1');
+        const wasOffline = Boolean(
+          prevSession && (isOfflineToken(prevSession.token) || prevSession.user_id === OFFLINE_USER_ID)
+        );
+        if (wasOffline) {
+          await migrateOfflineUserIdToRealUser(prevSession.user_id, data.user.id);
+        } else if (!prevSession || prevSession.user_id !== data.user.id) {
           await runSQL('DELETE FROM friends', [], false);
           await runSQL('DELETE FROM groups_table', [], false);
           await runSQL('DELETE FROM group_members', [], false);
@@ -1121,6 +1429,7 @@ export const dbService = {
           await runSQL('DELETE FROM notifications', [], false);
         }
 
+        setPendingOfflineAuth(null);
         memoryToken = data.token;
         await runSQL(
           `INSERT OR REPLACE INTO auth_session (id, token, user_id, name, email, phone, pix_key, avatar_url, friend_code, auto_accept_expenses, phone_verified, updated_at)
@@ -1157,6 +1466,7 @@ export const dbService = {
 
     logout: async () => {
       memoryToken = null;
+      setPendingOfflineAuth(null);
       await runSQL('DELETE FROM auth_session', [], false);
       await runSQL('DELETE FROM friends', [], false);
       await runSQL('DELETE FROM groups_table', [], false);
@@ -1209,26 +1519,46 @@ export const dbService = {
         ]
       );
 
-      // 2. Sincroniza com o backend imediatamente (ou enfileira se offline)
-      try {
-        const res = await api.put('/auth/profile', {
-          name: newName,
-          phone: newPhone,
-          pix_key: newPix,
-          avatar_url: newAvatar,
-          auto_accept_expenses: newAutoAccept,
-        });
-        if (res.data?.friend_code) {
-          await runSQL('UPDATE auth_session SET friend_code = ? WHERE id = 1', [res.data.friend_code]);
+      // Se estiver em modo offline local, atualiza também os dados pendentes de cadastro e enfileira sem travar
+      if (isOfflineToken(session?.token || memoryToken)) {
+        const pending = getPendingOfflineAuth();
+        if (pending) {
+          setPendingOfflineAuth({
+            ...pending,
+            name: newName || pending.name,
+            phone: newPhone || pending.phone,
+            pix_key: newPix,
+          });
         }
-      } catch {
-        await enqueueSync('profile', 'update', session?.user_id || 'me', {
+        await enqueueSync('profile', 'update', session?.user_id || OFFLINE_USER_ID, {
           name: newName,
           phone: newPhone,
           pix_key: newPix,
           avatar_url: newAvatar,
           auto_accept_expenses: newAutoAccept,
         });
+      } else {
+        // 2. Sincroniza com o backend imediatamente (ou enfileira se offline)
+        try {
+          const res = await api.put('/auth/profile', {
+            name: newName,
+            phone: newPhone,
+            pix_key: newPix,
+            avatar_url: newAvatar,
+            auto_accept_expenses: newAutoAccept,
+          });
+          if (res.data?.friend_code) {
+            await runSQL('UPDATE auth_session SET friend_code = ? WHERE id = 1', [res.data.friend_code]);
+          }
+        } catch {
+          await enqueueSync('profile', 'update', session?.user_id || 'me', {
+            name: newName,
+            phone: newPhone,
+            pix_key: newPix,
+            avatar_url: newAvatar,
+            auto_accept_expenses: newAutoAccept,
+          });
+        }
       }
 
       return {
@@ -3487,7 +3817,7 @@ export const dbService = {
       let row = await queryOne<any>('SELECT * FROM auth_session WHERE id = 1');
 
       // Se o utilizador estiver autenticado mas ainda não tiver o pix_key ou friend_code carregado no cache local, busca do servidor
-      if (row && row.token && (!row.pix_key || !row.friend_code)) {
+      if (row && row.token && !isOfflineToken(row.token) && (!row.pix_key || !row.friend_code)) {
         try {
           const { data: me } = await api.get('/auth/me');
           if (me && me.id) {

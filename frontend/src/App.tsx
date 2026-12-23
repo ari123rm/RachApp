@@ -252,9 +252,15 @@ function App() {
         }
       }
     };
+    const handleOfflinePromoted = () => {
+      initSocket();
+      initPushNotifications();
+      refreshData();
+    };
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('focus', handleVisibility);
     window.addEventListener('online', handleVisibility);
+    window.addEventListener('rachapp:offline-promoted', handleOfflinePromoted);
 
     // Sincronização periódica de segurança enquanto o app está aberto e ativo
     const syncInterval = setInterval(() => {
@@ -273,6 +279,7 @@ function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleVisibility);
       window.removeEventListener('online', handleVisibility);
+      window.removeEventListener('rachapp:offline-promoted', handleOfflinePromoted);
     };
   }, [isAuthenticated]);
 

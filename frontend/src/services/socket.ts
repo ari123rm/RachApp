@@ -6,6 +6,7 @@ import {
   applyRealtimeExpenseUpsert,
   applyRealtimeExpenseDelete,
   applyRealtimeNotificationUpsert,
+  isOfflineToken,
 } from './database';
 import { queryOne } from './sqlite';
 import type { AppNotification } from '../types';
@@ -33,7 +34,7 @@ export function initSocket(): Promise<Socket | null> {
   initPromise = (async () => {
     try {
       const session = await queryOne<{ token: string }>('SELECT token FROM auth_session WHERE id = 1');
-      if (!session?.token) {
+      if (!session?.token || isOfflineToken(session.token)) {
         return null;
       }
 

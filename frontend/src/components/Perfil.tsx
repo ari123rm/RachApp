@@ -554,7 +554,9 @@ export const Perfil = memo(function Perfil({
                 Deseja sair da sua conta?
               </p>
               <p className="text-xs text-[var(--text-secondary)]">
-                Você poderá entrar novamente quando quiser com seu e-mail e senha.
+                {syncStatus.state === 'offline' || syncStatus.pendingCount > 0
+                  ? 'Atenção: há registros locais ainda não sincronizados com o servidor. Sair agora apagará esses dados deste aparelho.'
+                  : 'Você poderá entrar novamente quando quiser com seu e-mail e senha.'}
               </p>
             </div>
             <div className="flex items-center gap-2">
