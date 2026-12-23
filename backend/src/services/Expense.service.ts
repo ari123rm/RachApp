@@ -19,7 +19,7 @@ function parseReceiptUrlsBackend(raw?: string | string[] | null): string[] {
       .filter((u, idx, arr) => Boolean(u) && arr.indexOf(u) === idx);
   }
   const trimmed = String(raw).trim();
-  if (!trimmed) return [];
+  if (!trimmed || trimmed === 'null' || trimmed === 'undefined') return [];
   if (trimmed.startsWith('[')) {
     try {
       const parsed = JSON.parse(trimmed);
@@ -1427,12 +1427,33 @@ export class ExpenseService {
 
       const resolvedPartMap = await FriendService.resolveFriendIdsForUser(userId, [friendId]);
       const resolvedFriendId = resolvedPartMap.get(friendId) || friendId;
+      const localFriendTargetCase1 = myFriends.find(
+        (f) => f.id === friendId || f.id === resolvedFriendId
+      );
       const part =
-        expense.participants.find((p: any) => p.friend_id === resolvedFriendId || p.friend_id === friendId) ||
-        (expense.participants.length === 1 ? expense.participants[0] : null);
+        expense.participants.find(
+          (p: any) =>
+            p.friend_id === resolvedFriendId ||
+            p.friend_id === friendId ||
+            (localFriendTargetCase1 &&
+              p.friend &&
+              ((localFriendTargetCase1.phone &&
+                p.friend.phone &&
+                phonesMatch(p.friend.phone, localFriendTargetCase1.phone)) ||
+                p.friend.name.trim().toLowerCase() ===
+                  localFriendTargetCase1.name.trim().toLowerCase()))
+        ) || (expense.participants.length === 1 ? expense.participants[0] : null);
       if (!part) throw new Error('Participante não encontrado neste racha.');
 
-      if (!userIsCreditor && expense.paid_by_friend_id && part.friend_id === expense.paid_by_friend_id) {
+      const isTargetPayer = Boolean(
+        !userIsCreditor &&
+          expense.paid_by_friend_id &&
+          (part.friend_id === expense.paid_by_friend_id ||
+            (expense.paidByFriend?.phone &&
+              part.friend?.phone &&
+              phonesMatch(expense.paidByFriend.phone, part.friend.phone)))
+      );
+      if (isTargetPayer) {
         throw new Error('Não é possível alterar o status de pagamento de quem pagou a conta.');
       }
 
@@ -1466,6 +1487,7 @@ export class ExpenseService {
       const phonesToNotify = [
         part.friend?.phone,
         !userIsCreditor ? expense.paidByFriend?.phone : null,
+        ...((expense.participants || []).map((p: any) => p.friend?.phone)),
       ].filter((phone): phone is string => Boolean(phone && String(phone).trim()));
 
       if (phonesToNotify.length > 0) {

@@ -923,11 +923,27 @@ async function pushPendingQueue(): Promise<boolean> {
             ) {
               throw itemError;
             } else {
+              const serverMsg =
+                itemError?.response?.data?.error ||
+                itemError?.message ||
+                'Alteração recusada pelo servidor.';
               console.warn(
                 `Aviso ao sincronizar item ${item.entity}:${item.action}`,
                 itemError?.response?.data || itemError.message
               );
               await runSQL('DELETE FROM sync_queue WHERE id = ?', [item.id], false);
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(
+                  new CustomEvent('rachapp:sync-rejected', {
+                    detail: {
+                      entity: item.entity,
+                      action: item.action,
+                      entityId: effectiveEntityId,
+                      message: serverMsg,
+                    },
+                  })
+                );
+              }
             }
           }
         }

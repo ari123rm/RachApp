@@ -56,7 +56,7 @@ export function RideDetailsModal({
   const [nettingMap, setNettingMap] = useState<Map<string, any>>(new Map());
   const [updatingFriendId, setUpdatingFriendId] = useState<string | null>(null);
   const [isRespondingInvite, setIsRespondingInvite] = useState(false);
-  const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'info' } | null>(null);
+  const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'info' | 'error' } | null>(null);
   const [receiptToView, setReceiptToView] = useState<{
     isOpen: boolean;
     url: string | null;
@@ -71,6 +71,7 @@ export function RideDetailsModal({
 
   const participantesRef = useRef<any[]>(participantes);
   participantesRef.current = participantes;
+  const lastSyncRef = useRef<string | null>(null);
 
   const hasChildModalOpen = isEditOpen || isPaySelfOpen || receiptToView.isOpen;
   const sheetRef = useModalBackHandler(isOpen && !hasChildModalOpen, onClose);
@@ -85,7 +86,7 @@ export function RideDetailsModal({
     if (!feedbackMsg) return;
     const timer = setTimeout(() => {
       setFeedbackMsg(null);
-    }, 3200);
+    }, feedbackMsg.type === 'error' ? 6000 : 3200);
     return () => clearTimeout(timer);
   }, [feedbackMsg]);
 
@@ -135,28 +136,52 @@ export function RideDetailsModal({
   );
 
   useEffect(() => {
-    if (isOpen) {
-      dbService.auth
-        .getSessionUser()
-        .then((u) => setMyAvatarUrl(u?.avatar_url || null))
-        .catch(() => {});
+    if (!isOpen || !ride) return;
 
-      if (ride) {
-        dbService.notifications
-          .markAsReadByExpenseId(ride.id)
-          .then((marked) => {
-            if (marked.length > 0 && onUpdated) {
-              onUpdated();
-            }
-          })
-          .catch((err) => {
-            console.warn('Erro ao marcar notificações do racha como lidas:', err);
-          });
+    dbService.auth
+      .getSessionUser()
+      .then((u) => setMyAvatarUrl(u?.avatar_url || null))
+      .catch(() => {});
 
+    dbService.notifications
+      .markAsReadByExpenseId(ride.id)
+      .then((marked) => {
+        if (marked.length > 0 && onUpdated) {
+          onUpdated();
+        }
+      })
+      .catch((err) => {
+        console.warn('Erro ao marcar notificações do racha como lidas:', err);
+      });
+
+    atualizarNettingEModal(ride);
+
+    const unsubSync = dbService.sync.subscribe((st) => {
+      if (st.state === 'synced' && st.lastSyncedAt && st.lastSyncedAt !== lastSyncRef.current) {
+        lastSyncRef.current = st.lastSyncedAt;
+        if (!isEditOpen) {
+          atualizarNettingEModal(ride);
+        }
+      }
+    });
+
+    const handleSyncRejected = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail?.entity === 'payment' && detail?.entityId === ride.id) {
+        setFeedbackMsg({
+          text: detail.message || 'O servidor recusou a alteração de pagamento.',
+          type: 'error',
+        });
         atualizarNettingEModal(ride);
       }
-    }
-  }, [isOpen, ride?.id, atualizarNettingEModal]);
+    };
+    window.addEventListener('rachapp:sync-rejected', handleSyncRejected);
+
+    return () => {
+      unsubSync();
+      window.removeEventListener('rachapp:sync-rejected', handleSyncRejected);
+    };
+  }, [isOpen, ride?.id, isEditOpen, atualizarNettingEModal]);
 
   const activeRide = currentRide || ride;
   if (!isOpen || !activeRide) return null;
@@ -491,11 +516,17 @@ export function RideDetailsModal({
               className={`p-3.5 rounded-2xl border text-caption font-semibold flex items-center justify-between animate-fade-in shadow-sm transition-all ${
                 feedbackMsg.type === 'success'
                   ? 'bg-[var(--emerald-bg)] border-[var(--emerald-border)] text-[#10B981]'
+                  : feedbackMsg.type === 'error'
+                  ? 'bg-[var(--rose-bg)] border-[var(--rose-border)] text-[#F43F5E]'
                   : 'bg-[var(--amber-bg)] border-[var(--amber-border)] text-[#F59E0B]'
               }`}
             >
               <div className="flex items-center gap-2">
-                <CheckCircle2 size={16} strokeWidth={2} className="shrink-0" />
+                {feedbackMsg.type === 'error' ? (
+                  <AlertTriangle size={16} strokeWidth={2} className="shrink-0" />
+                ) : (
+                  <CheckCircle2 size={16} strokeWidth={2} className="shrink-0" />
+                )}
                 <span>{feedbackMsg.text}</span>
               </div>
               <button
